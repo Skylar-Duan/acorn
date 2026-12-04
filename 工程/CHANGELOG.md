@@ -7,13 +7,15 @@
 > 2026-09-18 起：三端各排各的号，改动先攒在下面「未发布」里、不给号；用户说发布时再定每一端的号，
 > 这一节改成带号的标题，同时往 `changelog.ts` 补产品向条目。验收单是 `../交付验收/橡果 v1 怎么验.html`。
 
-## 未发布（12-04 起攒着，用户：规划这块做进去再一起发）
+## 桌面 v1.17.3 · 安卓 v1.17.1 · 2026-12-04
+
+用户 12-04：「对 AI 的那个是一个大的设计，在那之前可以先发一个版本。」
 
 用户 12-04：「这个日历点击的时候，让它弹窗出来。不要在下面去展开，就不要产生那种页面的位移」；「手机版可以做，把那个工具弄好」。
 
 - 桌面 `views/Calendar.tsx`：任务详情从网格下方的 `.cal-detail`（带 scrollIntoView）改成挂到 body 的弹窗 `.cal-pop-layer > .cal-task-pop`，外形照四象限详情弹窗，`TaskCard detailMode`（Esc 先收卡内小菜单）；点遮罩 / 右上关闭 / Esc 收卡。当天议程从网格旁 / 下方的 `.cal-daylist` 改成弹窗 `.cal-agenda-pop`（新 state `agenda`）：「+N」或格子上回车打开，点一行先收议程再开详情（不叠两层），Esc 收。单击格子只描边（`picked`），不再弹议程——双击补记要用第二下。翻月 / 切模式清掉议程。`cal-has-agenda` 不再挂，手机分支（`.cal-detail`、常驻 `.cal-daylist`、周卡）不动。实测 1280 / 900 宽打开两种弹窗前后网格 boundingBox 完全一致。
 - 测试：`content-workspaces` / `completed-order-dom` 改查 body 上的弹窗、单击只描边；`pin-expanded` / `mobile-calendar` / `mobile-calendar-week` 锚点换成弹窗写法。
-- 安卓：`build-android.sh` 找 JDK / SDK 改为：环境变量 → 本机 C 盘 → `S:\AI\Claude Code\android-toolchain\`（12-04 拷过去的共用一份）。
+- 安卓 1.17.1：没有安卓专属代码改动，带出桌面 1.17.2 已发的共用改动（图片对所有账号开放、去测试版、新日期写法等）。`build-android.sh` 找 JDK / SDK 改为：环境变量 → 本机 C 盘 → `S:\AI\Claude Code\android-toolchain\`（12-04 拷过去的共用一份）。
 
 ## 桌面 v1.17.2 · 2026-12-04
 
