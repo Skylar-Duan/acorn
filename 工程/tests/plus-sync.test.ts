@@ -15,7 +15,7 @@ beforeEach(async()=>{
  vi.stubGlobal('fetch',vi.fn(async()=>({ok:true,status:200,text:async()=>JSON.stringify({email:identity.email,plus:true,plusCanToggle:false})})));
 });
 afterEach(async()=>{vi.mocked(cloud.saveSession).mockResolvedValue(undefined);await signOut();stopAutoPull();await settle();await flushSave();vi.restoreAllMocks();vi.unstubAllGlobals()});
-describe('real session lifecycle refreshes and invalidates Plus',()=>{
+describe('账号生命周期不再影响图片功能（2026-12-04 起全员开放）',()=>{
  it('initSync loads the account then applies real GET/me metadata without tying it to a build edition',async()=>{
   await initSync();await settle();expect(syncStore.getState().session?.email).toBe(identity.email);expect(plusEnabled()).toBe(true);
   expect(vi.mocked(fetch).mock.calls.some(([url])=>String(url).endsWith('/api/me'))).toBe(true);
@@ -24,28 +24,28 @@ describe('real session lifecycle refreshes and invalidates Plus',()=>{
   setPlusSession(identity);applyPlusMetadata(identity.token,{email:identity.email,plus:true});setPlusSession(null);
   vi.stubGlobal('fetch',vi.fn(()=>Promise.reject(new TypeError('offline synthetic'))));await initSync();await settle();expect(plusEnabled()).toBe(true);
  });
- it('signOut hides immediately before credential persistence finishes and ignores old metadata',async()=>{
+ it('signOut immediately ignores old metadata; images stay available',async()=>{
   syncStore.setState({session:identity});applyPlusMetadata(identity.token,{email:identity.email,plus:true});expect(plusEnabled()).toBe(true);
   let finish!:()=>void;vi.mocked(cloud.saveSession).mockImplementationOnce(()=>new Promise(resolve=>finish=resolve));
-  const signingOut=signOut();expect(plusEnabled()).toBe(false);expect(applyPlusMetadata(identity.token,{email:identity.email,plus:true})).toBe(false);
-  finish();await signingOut;expect(plusEnabled()).toBe(false);
+  const signingOut=signOut();expect(plusEnabled()).toBe(true);expect(applyPlusMetadata(identity.token,{email:identity.email,plus:true})).toBe(false);
+  finish();await signingOut;expect(plusEnabled()).toBe(true);
  });
- it('adoptSession clears previous identity immediately before awaiting a save and ordinary me stays hidden',async()=>{
+ it('adoptSession switches identity immediately; ordinary account still has images',async()=>{
   syncStore.setState({session:identity});applyPlusMetadata(identity.token,{email:identity.email,plus:true});
   const ordinary={...identity,email:'ordinary@example.test',token:'new-synthetic'};let finish!:()=>void;
   vi.mocked(cloud.saveSession).mockImplementationOnce(()=>new Promise(resolve=>finish=resolve));
   vi.stubGlobal('fetch',vi.fn(async()=>({ok:true,status:200,text:async()=>JSON.stringify({email:ordinary.email,plus:false,plusCanToggle:false})})));
-  const adopting=adoptSession(ordinary,{sync:false});expect(plusEnabled()).toBe(false);finish();await adopting;await settle();expect(plusEnabled()).toBe(false);
+  const adopting=adoptSession(ordinary,{sync:false});expect(applyPlusMetadata(identity.token,{email:identity.email,plus:true})).toBe(false);finish();await adopting;await settle();expect(plusEnabled()).toBe(true);
  });
- it('an explicit unauthorized me response hides a cached grant while a transport failure above does not',async()=>{
+ it('an unauthorized me response does not hide images',async()=>{
   setPlusSession(identity);applyPlusMetadata(identity.token,{email:identity.email,plus:true});setPlusSession(null);
   vi.stubGlobal('fetch',vi.fn(async()=>({ok:false,status:401,text:async()=>JSON.stringify({error:'bad_token'})})));
-  await initSync();await settle();expect(plusEnabled()).toBe(false);
+ await initSync();await settle();expect(plusEnabled()).toBe(true);
  });
  it('a pending adopt save cannot restore the old session after signOut completed',async()=>{
   let finish!:()=>void;vi.mocked(cloud.saveSession).mockImplementationOnce(()=>new Promise(resolve=>finish=resolve));
   const adopting=adoptSession(identity,{sync:false});await signOut();finish();await adopting;
-  expect(syncStore.getState().session).toBeNull();expect(plusEnabled()).toBe(false);
+  expect(syncStore.getState().session).toBeNull();expect(plusEnabled()).toBe(true);
  });
  it('a delayed startup session read cannot overwrite a login completed meanwhile',async()=>{
   let finish!:(value:typeof identity)=>void;vi.mocked(cloud.loadSession).mockImplementationOnce(()=>new Promise(resolve=>finish=resolve));

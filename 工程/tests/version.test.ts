@@ -21,11 +21,11 @@ describe("号码从哪来", () => {
       expect(pickEdition(platform, {platform,edition:"ultra"})).toBe("normal");
     }
   });
-  it("versions.json 三端都有公开的号，也都有测试版计数", () => {
+  it("versions.json 三端都有公开的号；测试版计数已停用（2026-12-04）", () => {
     for (const p of ["desktop", "android", "web"]) {
       expect(table.public[p], p).toMatch(/^\d+\.\d+\.\d+$/);
-      expect(Number.isInteger(table.beta[p]), p).toBe(true);
     }
+    expect((table as { beta?: unknown }).beta).toBeUndefined();
   });
 
   it("第一位三端共用（v1 → v2 一起跳，一个大版本一份验收单）", () => {

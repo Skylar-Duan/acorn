@@ -7,6 +7,15 @@
 > 2026-09-18 起：三端各排各的号，改动先攒在下面「未发布」里、不给号；用户说发布时再定每一端的号，
 > 这一节改成带号的标题，同时往 `changelog.ts` 补产品向条目。验收单是 `../交付验收/橡果 v1 怎么验.html`。
 
+## 桌面 v1.17.2 · 2026-12-04
+
+用户 12-04：「停用之前的 Plus 插件，所有的都能够用 Plus」「不再做 Beta，直接更新」「版本的处理尽可能精简」。本版同时正式发出 1.17.2-beta.1～6 已装在用户电脑上的改动（清单 / 需求方卡片页、需求方与清单候选、后年 / 指定年份 / 季度末日期、自定义快捷日期与工作日、快捷键录制、长子任务输入性能、撤销重做等）。
+
+- `core/plus.ts`：资格不再看账号，支持图片的端（Windows 桌面 App、安卓 App）一律开启；删资格缓存、`PLUS_OWNER_EMAIL`、本人开关偏好。仍跟踪当前账号，换账号 / 退出时 revision 变，图片编辑上下文照旧作废。`applyMetadata` 只核对回执属于当前会话，不改状态；`usePlusCanToggle` 恒 false。
+- 设置「数据」去掉 Plus 开关；`main.tsx`「Plus未启用」提示去掉；注销确认去掉「Plus授权」字样；历史更新日志里的「Plus」字样改成「图片」。
+- 测试版停用：`updater.fetchUpdate` 只查 `/api/<端>/latest`，不再带登录凭证问 `/beta`；`build-app.mjs` 删 `--beta`（传了直接报错），`versions.json` 删 `beta` / `betaAfter`；`publish-exe.sh` / `publish-apk.sh` 的 `--beta` 直接报错。`version.ts` 的 `-beta.N` 比较保留，只为让旧测试版号被正式版盖掉。服务器 `/api/*/beta` 路由保留（旧测试版客户端还会问），清掉服务器上的 beta 清单后它恒回 `available:false`。
+- 测试：`plus` / `plus-ui` / `plus-sync` / `updater` / `updater-ultra` / `version` / `changelog` / `build-app` 按新口径改写。
+
 ## 安卓 v1.17.0 · 2026-10-30
 
 用户 10-30：「手机上也做成 plus 版本，根据账号权限确定功能，和电脑版的处理方法一致，可以发成 1.17.0」；同时「手机版里面不必要的描述统统删掉或者最简化」。

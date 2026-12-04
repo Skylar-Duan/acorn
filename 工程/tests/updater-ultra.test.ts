@@ -39,23 +39,22 @@ describe("Plus and non-Plus use one app update channel", () => {
     for(const patch of [{edition:"ultra"},{requiresAuth:true},{downloadId:"private-ticket"},{url:"https://other.example.test/app.exe"}])expect(parseManifest(manifest(patch))).toBeNull();
     expect(packageName("1.17.0")).toBe("Acorn_1.17.0.exe");
   });
-  it("public latest is anonymous; only normal beta probing receives the session bearer", async () => {
-    const fetcher=vi.fn(async(url:string)=>response(url.endsWith('/beta')?{available:false}:manifest()));vi.stubGlobal("fetch",fetcher);
+  it("public latest is anonymous and the only request, even when signed in", async () => {
+    const fetcher=vi.fn(async(_url:string)=>response(manifest()));vi.stubGlobal("fetch",fetcher);
     expect((await fetchUpdate()).ok).toBe(true);
-    expect(fetcher.mock.calls.map(c=>c[0])).toEqual([`${BASE}/api/desktop/latest`,`${BASE}/api/desktop/beta`]);
+    expect(fetcher.mock.calls.map(c=>c[0])).toEqual([`${BASE}/api/desktop/latest`]);
     const calls=fetcher.mock.calls as unknown as [string,RequestInit][];
-    expect(calls[0][1].headers).toBeUndefined();expect(calls[1][1].headers).toEqual({Authorization:"Bearer synthetic-session"});
+    expect(calls[0][1].headers).toBeUndefined();
   });
   it("signed-out users can check the same public updates without any entitlement request", async () => {
     flags.token="";const fetcher=vi.fn(async(_url:string)=>response(manifest()));vi.stubGlobal("fetch",fetcher);
     expect((await fetchUpdate()).ok).toBe(true);expect(fetcher).toHaveBeenCalledTimes(1);
     expect(fetcher.mock.calls[0][0]).toBe(`${BASE}/api/desktop/latest`);
   });
-  it("newest authorized common beta is offered without changing Plus entitlement/cache", async () => {
-    const values=new Map<string,string>();const plus=createPlusController({supported:()=>true,storage:()=>({getItem:k=>values.get(k)??null,setItem:(k,v)=>{values.set(k,v)}})});
-    const identity={email:"demo@example.test",token:"synthetic-session"};plus.setSession(identity);plus.applyMetadata(identity.token,{email:identity.email,plus:true});
-    const before=[...values];const fetcher=vi.fn(async(url:string)=>response(manifest({version:url.endsWith('/beta')?'99.0.1-beta.3':'99.0.0'})));vi.stubGlobal("fetch",fetcher);
-    const result=await fetchUpdate();expect(result.ok&&result.info?.version).toBe("99.0.1-beta.3");expect(plus.store.getState().enabled).toBe(true);expect([...values]).toEqual(before);
+  it("update checks never touch image availability", async () => {
+    const plus=createPlusController({supported:()=>true});plus.setSession({email:"demo@example.test",token:"synthetic-session"});
+    const fetcher=vi.fn(async()=>response(manifest({version:'99.0.0'})));vi.stubGlobal("fetch",fetcher);
+    const result=await fetchUpdate();expect(result.ok&&result.info?.version).toBe("99.0.0");expect(plus.store.getState().enabled).toBe(true);
   });
   it("download rejects an old private ticket even when parseManifest is bypassed", async () => {
     const fetcher=vi.fn();vi.stubGlobal("fetch",fetcher);

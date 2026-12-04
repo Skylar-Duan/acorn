@@ -1,24 +1,19 @@
 #!/usr/bin/env node
-// 给某一端打包，号码一律从 versions.json 拿（2026-09-18 起三端各排各的号，见 src/core/version.ts）。
+// 给某一端打包，号码一律从 versions.json 拿（三端各排各的号，见 src/core/version.ts）。
 //
-//   node scripts/build-app.mjs desktop --beta   # 桌面测试版：计数 +1，号 = 公开号的下一个小修号 + -beta.N
-//   node scripts/build-app.mjs android --beta   # 安卓测试版（走 build-android.sh）
-//   node scripts/build-app.mjs desktop          # 正式包：用 versions.json 里这一端 public 的号
-//   加 --no-publish：测试版只打包、不推（默认会推到测试版通道）
+//   node scripts/build-app.mjs desktop   # 桌面正式包：用 versions.json 里 desktop 的 public 号
+//   node scripts/build-app.mjs android   # 安卓正式包（走 build-android.sh）
 //
-// 测试版（用户 2026-09-18 定）：打完**推到测试版通道**——只有管理员账号查更新时看得到（服务器判），
-// 普通用户什么都看不到；正式版的清单和固定下载名一概不碰（publish-*.sh --beta）。
-// 同时复制到 ../安装包/，名字里版本号那格写 beta（「橡果 beta 安装包.exe」），每次覆盖。
-// 计数接在 versions.json 的 betaAfter 那个正式版后面：public 一变（发过正式版了），下一次自动从 beta.1 重新数。
-// 正式包：发布前先把 versions.json 里那一端的 public 改成要发的号，再跑本脚本。
-// 网页版没有测试版，也不在这儿打：server/deploy/publish-web.sh 自己构建、自己发。
+// 2026-12-04 起没有测试版（用户：「不再做 Beta，直接更新」）。发布前先把 versions.json 里那一端的
+// public 改成要发的号，再跑本脚本；推更新服务器走 server/deploy/publish-exe.sh / publish-apk.sh。
+// 网页版不在这儿打：server/deploy/publish-web.sh 自己构建、自己发。
 //
 // 为什么不改 tauri.conf.json 的 version：三端的号不一样，文件里只能写一个。改用 tauri 的
 // --config 临时盖一层（写一个 tauri.version.json，打完删掉），文件里那个号就不再有人信它。
 
 import { spawnSync } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
-import { homedir, tmpdir } from "node:os";
+import { homedir } from "node:os";
 import { delimiter, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -29,14 +24,16 @@ const PKG_DIR = resolve(HERE, "..", "安装包");
 const args = process.argv.slice(2);
 const retired = args.find((flag) => /^--(?:ultra|plus)(?:=|$)/.test(flag));
 if (retired) {
-  console.error(`${retired} 已停用：Windows 仅构建一个完整安装包，Plus 由账号权限解锁。请使用 node scripts/build-app.mjs desktop [--beta]。`);
+  console.error(`${retired} 已停用：Windows 仅构建一个完整安装包，所有账号功能相同。请使用 node scripts/build-app.mjs desktop。`);
   process.exit(1);
 }
 const [platform, ...flags] = args;
-const beta = flags.includes("--beta");
-const publish = beta && !flags.includes("--no-publish");
+if (flags.includes("--beta")) {
+  console.error("测试版已停用（2026-12-04）：直接打正式包，node scripts/build-app.mjs <desktop|android>。");
+  process.exit(1);
+}
 if (!["desktop", "android"].includes(platform)) {
-  console.error("用法：node scripts/build-app.mjs <desktop|android> [--beta]（网页版走 server/deploy/publish-web.sh）");
+  console.error("用法：node scripts/build-app.mjs <desktop|android>（网页版走 server/deploy/publish-web.sh）");
   process.exit(1);
 }
 
@@ -47,18 +44,10 @@ if (!/^\d+\.\d+\.\d+$/.test(pub ?? "")) {
   process.exit(1);
 }
 
-let version = pub;
-let n = 0;
-if (beta) {
-  // 上一次测试版接的不是现在这个正式版（中间发过正式版了）→ 从 1 重新数
-  const sameRound = table.betaAfter?.[platform] === pub;
-  n = (sameRound ? Number(table.beta?.[platform]) || 0 : 0) + 1;
-  const [a, b, c] = pub.split(".").map(Number);
-  version = `${a}.${b}.${c + 1}-beta.${n}`;
-}
+const version = pub;
 
 const label = { desktop: "桌面版", android: "安卓版" }[platform];
-console.log(`=== ${label} ${beta ? `测试版 ${n}（号 ${version}，接在 v${pub} 之后）` : `正式包 v${version}`}`);
+console.log(`=== ${label} 正式包 v${version}`);
 
 const env = { ...process.env, ACORN_BUILD_PLATFORM: platform, ACORN_BUILD_VERSION: version, ACORN_BUILD_EDITION: "normal" };
 // cargo 装在 ~/.cargo/bin，但不一定在当前会话的 PATH 里（两台机器都遇到过）。
@@ -98,25 +87,11 @@ if (!existsSync(artifact)) {
   process.exit(1);
 }
 
-// 计数只在真打出包之后才落盘：半路失败不白占一个号
-if (beta) {
-  table.beta = { ...(table.beta ?? {}), [platform]: n };
-  table.betaAfter = { ...(table.betaAfter ?? {}), [platform]: pub };
-  const temporary = `${VERSIONS}.${process.pid}.tmp`;
-  try {
-    writeFileSync(temporary, JSON.stringify(table, null, 2) + "\n");
-    JSON.parse(readFileSync(temporary, "utf8"));
-    renameSync(temporary, VERSIONS);
-  } finally {
-    rmSync(temporary, { force: true });
-  }
-}
-
 mkdirSync(PKG_DIR, { recursive: true });
 const ext = platform === "desktop" ? "exe" : "apk";
-// 跟以前的命名一样：「橡果 v1.15.0 安装包.exe」「橡果 v1.15.0 安卓版.apk」，测试版把号换成 beta
+// 命名：「橡果 v1.15.0 安装包.exe」「橡果 v1.15.0 安卓版.apk」
 const kind = platform === "desktop" ? "安装包" : "安卓版";
-const dest = join(PKG_DIR, `橡果 ${beta ? "beta" : `v${version}`} ${kind}.${ext}`);
+const dest = join(PKG_DIR, `橡果 v${version} ${kind}.${ext}`);
 const temporaryPackage = `${dest}.${process.pid}.tmp`;
 try {
   copyFileSync(artifact, temporaryPackage);
@@ -126,21 +101,3 @@ try {
 }
 console.log(`\n✓ 产物：${artifact}\n✓ 复制到：${dest}`);
 
-// 推到测试版通道：更新说明取 changelog-data.json 里这一端 beta 那段的小标题
-if (publish) {
-  const log = JSON.parse(readFileSync(join(HERE, "src", "core", "changelog-data.json"), "utf8"));
-  const titles = (log.beta?.[platform]?.highlights ?? [])
-    .filter((h) => h.edition === undefined || h.edition === "common" || h.edition === "normal")
-    .map((h) => h.title);
-  const notesFile = join(tmpdir(), `acorn-beta-notes-${platform}-${process.pid}.txt`);
-  const script = platform === "desktop" ? "server/deploy/publish-exe.sh" : "server/deploy/publish-apk.sh";
-  console.log("\n=== 推到测试版通道（只有管理员看得到）");
-  // 交给 bash 的路径要写成 /s/... 的样子：scp 会把「S:\...」里的冒号当成「主机名:路径」
-  const posix = (p) => p.replace(/^([A-Za-z]):[\\/]/, (_, d) => `/${d.toLowerCase()}/`).split("\\").join("/");
-  try {
-    writeFileSync(notesFile, titles.length ? `测试版：${titles.join("；")}` : "测试版");
-    run("bash", [script, posix(artifact), posix(notesFile), "--beta"]);
-  } finally {
-    rmSync(notesFile, { force: true });
-  }
-}

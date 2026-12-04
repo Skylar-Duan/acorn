@@ -23,7 +23,7 @@ BETA=0
 ARGS=()
 for a in "$@"; do
   case "$a" in
-    --beta) BETA=1 ;;
+    --beta) echo "测试版通道已停用（2026-12-04），直接发正式版：去掉 --beta"; exit 1 ;;
     *) ARGS+=("$a") ;;
   esac
 done

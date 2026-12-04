@@ -12,7 +12,7 @@ import { useEffect, useState } from "react";
 import type { AppData, Priority, Settings as AppSettings, Task, ThemeName } from "../core/model";
 import { APP_VERSION, DATA_VERSION } from "../core/model";
 import { shortVersion } from "../core/version";
-import { setPlusEnabled, usePlus, usePlusCanToggle } from "../core/plus";
+import { usePlus } from "../core/plus";
 import { toJsonFile, unpack } from "../core/transfer";
 import { pad2, todayYMD, toYMD } from "../core/dates";
 import { aliveTasks, navigate, setChangelogOpen, showToast, switchDataDirectory, updateSettings, useApp } from "../core/store";
@@ -204,7 +204,6 @@ function buildMarkdown(d: AppData): string {
 
 export default function Settings() {
   const plus = usePlus();
-  const plusCanToggle = usePlusCanToggle();
   const data = useApp((s) => s.data);
   const settings = data.settings;
   const imageBytes = plus ? cloudImageBytes(data) : 0;
@@ -615,10 +614,6 @@ export default function Settings() {
           summary={isMobile ? (plus ? "图片空间 · 备份" : "备份") : status ? status.dir : "正在检查…"}
         >
           <div className="set-desc">每天首次保存时自动留一份备份，保留 30 份。</div>
-          {plusCanToggle && <div className="set-row">
-            <div className="set-row-label">Plus<span className="set-hint">只切换这台设备的Plus功能，保留已有图片。</span></div>
-            <div className="set-ctl"><button className={`set-switch${plus ? " on" : ""}`} role="switch" aria-label="Plus功能" aria-checked={plus} onClick={() => setPlusEnabled(!plus)} /></div>
-          </div>}
           {plus && <div className="set-row set-storage">
             <div className="set-row-label">图片空间</div>
             <div className="set-storage-usage"><span>{(imageBytes / 1048576).toFixed(1)} / 20 MB</span>

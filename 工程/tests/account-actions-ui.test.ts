@@ -53,7 +53,7 @@ describe("compact settings account actions and confirmations", () => {
   });
   it("account erasure confirmation explains exact Acorn/cloud/local scope and retained shared account", async () => {
     await click("注销橡果账号"); const message = dialogMessage(); await decide(true);
-    for (const text of ["橡果云端", "反馈", "Plus授权", "申请、下载", "仅保存在本机的图片", "cdpandas统一账号保留", "服务器访问日志", "独立备份"]) expect(message).toContain(text);
+    for (const text of ["橡果云端", "反馈", "申请、下载", "仅保存在本机的图片", "cdpandas统一账号保留", "服务器访问日志", "独立备份"]) expect(message).toContain(text);
     expect(eraseAcornAccount).toHaveBeenCalledOnce(); expect(location.reload).toHaveBeenCalledOnce();
   });
   it("a confirmation opened for an old account cannot delete after account replacement", async () => {

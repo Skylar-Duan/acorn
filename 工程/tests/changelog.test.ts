@@ -98,16 +98,10 @@ describe("测试版：第一块是比上一个正式版多了什么", () => {
       expect(plus.filter(h => !h.edition)).toEqual(normal);
     } finally { BETA_NOTES.desktop = previous; }
   });
-  it("装着测试版时，第一块是这个测试版，上一个正式版挪进后面", () => {
-    // 哪一端刚发过正式版，那一端的 beta 就是空的（发布时清掉、下一轮重新攒），所以对每个攒着改动的端都核一遍
-    const withNotes = PLATFORMS.filter((p) => BETA_NOTES[p]);
-    expect(withNotes.length).toBeGreaterThan(0);
-    for (const p of withNotes) {
-      const list = changelogFor(p, { beta: true, betaVersion: "1.15.1-beta.3" });
-      expect(list[0].version, p).toBe("1.15.1-beta.3");
-      expect(list[0].headline, p).toBe(BETA_NOTES[p]!.headline);
-      expect(list[1].version, p).toBe(table.public[p]);
-    }
+  it("测试版已停用：没有攒着的 beta 段，装正式版时第一块就是公开号", () => {
+    expect(PLATFORMS.filter((p) => BETA_NOTES[p])).toEqual([]);
+    expect(changelogFor("desktop", { beta: true, betaVersion: "1.17.2-beta.6" })[0].version).toBe(table.public.desktop);
+
   });
 
   it("刚发完正式版、这一端还没攒改动时：测试版也只列正式版，不凭空多出一块", () => {

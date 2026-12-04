@@ -115,7 +115,7 @@ export default function AccountPanel() {
     if (!session) return;
     const scope = await localScope();
     const confirmed = await ask(
-      "将注销橡果账号并退出登录，删除橡果云端的账号资料、账本、反馈、Plus授权及可关联的申请、下载和账号记录。\n\n" +
+      "将注销橡果账号并退出登录，删除橡果云端的账号资料、账本、反馈及可关联的申请、下载和账号记录。\n\n" +
       "本机账本、备份、偏好及仅保存在本机的图片也会删除，无法恢复。\n\n" +
       "cdpandas统一账号保留，不影响其他产品。服务器访问日志及应用外独立备份不在本次清理范围。" +
       scope + "\n\n确定注销橡果账号吗？", "注销橡果账号",

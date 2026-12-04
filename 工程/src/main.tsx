@@ -141,7 +141,7 @@ void (async () => {
       const { listName, requestId: _requestId, imageContextId, ...input } = e.payload;
       const validImageContext = () => !input.images?.length || plusEnabled() && !!imageContextId && imageWindowContext().imageContextId === imageContextId && !imageListUpdateError(appStore.getState().data, [], input.images);
       if (input.images?.length && !validImageContext()) {
-        showToast(plusEnabled() ? "图片未保存：账号或账本已改变，或图片容量不足" : "Plus未启用，图片未保存", false);
+        showToast("图片未保存：账号或账本已改变，或图片容量不足", false);
         await emitTo("quickadd", "quickadd:context", windowContext());
         return;
       }

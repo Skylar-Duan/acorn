@@ -8,7 +8,7 @@
      防嵌套（frame-ancestors）meta 里不生效，要在服务器加头；脚本侧已在 iframe 里自动不启用。 -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://acorn.cdpandas.com https://sbg.cdpandas.com; object-src 'none'; base-uri 'none'">
 <title>橡果 Acorn · 记得每件事是谁交办的待办工具 · cdpandas</title>
-<meta name="description" content="Windows桌面待办工具。打一句「~周五下午3点 提交周报 /工作 @李哥 !高」，日期、时间、清单、需求方、重要性五样一次到位；侧栏按人分栏，习惯单独打卡，数据存在你自己的机器上。Plus资格随账号启用附图功能。">
+<meta name="description" content="Windows桌面待办工具。打一句「~周五下午3点 提交周报 /工作 @李哥 !高」，日期、时间、清单、需求方、重要性五样一次到位；侧栏按人分栏，习惯单独打卡，数据存在你自己的机器上。任务和子任务都能附图。">
 <link rel="icon" href="assets/icon.svg">
 <link rel="canonical" href="https://acorn.cdpandas.com/intro/">
 
@@ -44,33 +44,33 @@
         不想记这套写法，输入框下面就是一排按钮，点着选一样。</p>
       </div>
 
-      <p class="meta">当前版本 <span data-release="version">v1.17.1</span> · Windows桌面 · 数据存在你自己的机器上</p>
+      <p class="meta">当前版本 <span data-release="version">v1.17.2</span> · Windows桌面 · 数据存在你自己的机器上</p>
       <div class="cta-row">
         <!-- 下载是一个按钮 + 一个弹窗，不是并排堆平台按钮：平台只会越来越多
              （将来还有 iOS / macOS），首屏也不该替访客猜他在什么设备上。
              弹窗的内容源是下面那个 [data-download-dialog]，逻辑在
-             assets/acorn-download.js；橡果使用同一Windows安装包，Plus资格随账号启用。 -->
+             assets/acorn-download.js；橡果只有一个Windows安装包，所有账号功能相同。 -->
         <button class="btn" type="button" data-download-open>↓ 下载</button>
         <!-- 根路径 / 是橡果 App 本体（网页版，v1.15.0 起；2026-09-21 从 /app/ 挪到根，旧址 301 过来），
              不是另一张介绍页；它由橡果自己的 publish-web.sh 发到 /var/www/acorn-web/，不走 publish_utility.py -->
         <button class="btn btn-ghost acorn-coming" type="button" disabled aria-disabled="true">网页版开发中</button>
-        <!-- 「管理」只给管理员：复用反馈门禁，提供反馈及Plus授权只读记录，普通访客看不到 -->
+        <!-- 「管理」只给管理员：复用反馈门禁，提供反馈只读记录，普通访客看不到 -->
         <span data-feedback-mount hidden></span>
-        <span class="cta-note">目前优先提供Windows桌面版。网页版、手机版正在开发中。Windows使用同一安装包，Plus账号登录后自动启用附图功能。</span>
+        <span class="cta-note">目前优先提供Windows桌面版。网页版、手机版正在开发中。</span>
       </div>
 
       <!-- Windows读取公开版本信息，固定下载名指向当前安装包；失败时仍能下载。
            安卓保留开发中说明，不请求版本接口，也不提供下载入口。 -->
       <div data-download-dialog hidden
            data-title="下载橡果"
-           data-note="Windows装完可在应用内检查更新，Plus资格随账号启用。网页版与手机版正在开发中。">
+           data-note="Windows装完可在应用内检查更新。网页版与手机版正在开发中。">
         <div data-download-item
              data-label="Windows"
              data-sub="Windows 10 / 11 · x64"
              data-href="https://acorn.cdpandas.com/download/windows/Acorn-latest-x64-setup.exe"
              data-api="https://acorn.cdpandas.com/api/desktop/latest"
-             data-version="1.17.1"
-             data-size="7351072"></div>
+             data-version="1.17.2"
+             data-size="7360944"></div>
         <div data-download-item
              data-label="安卓"
              data-sub="开发中，暂未开放下载"
@@ -78,7 +78,7 @@
              data-version="1.15.0"
              data-size="13235033"></div>
       </div>
-      <noscript><p class="meta">直接下载：<a href="https://acorn.cdpandas.com/download/windows/Acorn-latest-x64-setup.exe">Windows</a>。网页版与手机版正在开发中。Plus账号登录后自动启用附图功能。</p></noscript>
+      <noscript><p class="meta">直接下载：<a href="https://acorn.cdpandas.com/download/windows/Acorn-latest-x64-setup.exe">Windows</a>。网页版与手机版正在开发中。</p></noscript>
     </div>
   </div>
 </header>
@@ -134,9 +134,9 @@
       </div>
 
       <div class="card">
-        <h3>Plus，给任务附图</h3>
+        <h3>给任务附图</h3>
         <p>在输入框里粘贴、拖入图片，也可以点子任务旁的小加号选图。收起时显示一枚缩略图，展开后完整文字和图片排在同一步里。</p>
-        <p style="margin-top:8px">设置里的「图片空间」可逐张或多选删除，也能选择哪些图片同步到云端。云端图片空间为20 MB，本机不限制图片总量和张数。同一安装包，Plus资格随账号启用。</p>
+        <p style="margin-top:8px">设置里的「图片空间」可逐张或多选删除，也能选择哪些图片同步到云端。云端图片空间为20 MB，本机不限制图片总量和张数。</p>
       </div>
 
       <div class="card">
@@ -210,8 +210,8 @@
 
       <figure class="shot">
         <img src="assets/shot-plus.webp" width="1120" height="820" loading="lazy" decoding="async"
-             alt="Plus附图：主任务和子任务右侧显示图片缩略图，多张图片用叠影及数字标记">
-        <figcaption><b>Plus附图</b>：同一安装包，Plus账号可添加图片；保存后收成右侧缩略图，点开查看完整图片。配图均为演示数据。</figcaption>
+             alt="附图：主任务和子任务右侧显示图片缩略图，多张图片用叠影及数字标记">
+        <figcaption><b>附图</b>：任务和子任务都能添加图片；保存后收成右侧缩略图，点开查看完整图片。配图均为演示数据。</figcaption>
       </figure>
 
     </div>
@@ -295,19 +295,34 @@
          用接口里的更新说明在最上面补一条。逻辑在 /utilities/_shared/tool-release.js。 -->
     <div class="releases"
          data-release-api="https://acorn.cdpandas.com/api/desktop/latest"
-         data-release-static="1.17.1">
+         data-release-static="1.17.2">
 
 <!-- releases:begin（scripts/site-changelog.py 生成，别手改） -->
       <div class="rel">
-        <div class="meta"><div class="ver">v1.17.1</div><div class="date" data-release="date">2026-10-20</div></div>
+        <div class="meta"><div class="ver">v1.17.2</div><div class="date" data-release="date">2026-12-04</div></div>
         <div>
-          <p><b>子任务逐条展开，Plus图片管理</b></p>
+          <p><b>图片对所有账号开放，清单与需求方卡片页</b></p>
+          <ul>
+            <li><b>图片对所有账号开放</b>：任务和子任务都可以添加图片，所有账号均可使用。在设置 → 数据中查看图片空间、管理图片，也可开启「已完成自动移除云端数据」节省云端空间。</li>
+            <li><b>清单和需求方卡片页</b>：侧栏点「清单」「需求方」，右侧显示卡片页：每张卡片显示未完成数和最近三件事。点卡片进入，拖动卡片调整顺序，把任务拖到卡片上即可归类。</li>
+            <li><b>自定义快捷日期</b>：在设置 → 通用中编辑快捷日期：可添加、删除、排序和改名，规则支持几天后、指定星期、月末、季度末、半年末和年底，并可选按自然日或工作日计算。</li>
+            <li><b>更多日期写法</b>：支持「~后年三月」「~28年底」「~明年第一季度末」等写法。例如在 2026 年输入「~后年三月」，日期设为 2028 年 3 月 1 日。</li>
+            <li><b>录制快捷键</b>：在设置 → 通用中点击快捷键，直接按下想要的组合键即可保存；快捷键已被占用时会提示。</li>
+            <li><b>体验优化</b>：输入 @ 或 / 时可选择已有需求方和清单，日期可一键清除，长任务输入更流畅，撤销重做与确认弹窗更统一，并修复了若干问题。</li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="rel">
+        <div class="meta"><div class="ver">v1.17.1</div><div class="date">2026-10-20</div></div>
+        <div>
+          <p><b>子任务逐条展开，图片管理</b></p>
           <ul>
             <li><b>子任务逐条展开</b>：子任务默认显示一行，点箭头展开完整文字，每一步可独立收起。母任务的日期、循环等操作移到备注下方、待办步骤上方。</li>
             <li><b>编辑时预览属性</b>：修改标题时输入「！！！」「~ 明天」等标记，日期与重要性立即显示变化，确认后保存。双引号内的内容保留原文，说明卡片中可查看示例。</li>
             <li><b>同步与账号设置</b>：设置中可选每5分钟、1小时、6小时或1天检查云端更新，本机修改仍自动上传。「云端下载」放在「立即同步」左侧，退出登录、删除本地数据和注销账号都增加明确确认。</li>
-            <li><b>Plus图片管理</b>：在设置的「图片空间」旁打开管理，可逐张或多选删除图片，也可选择是否同步到云端。云端图片空间为20 MB，本机不限制图片总量与张数；空间不足时新图仅保存在本机。</li>
-            <li><b>Plus图片展开</b>：子任务缩略图靠近日期并与其他操作保持紧凑间距，展开后全部图片排在正文下方，点图仍可放大。</li>
+            <li><b>图片管理</b>：在设置的「图片空间」旁打开管理，可逐张或多选删除图片，也可选择是否同步到云端。云端图片空间为20 MB，本机不限制图片总量与张数；空间不足时新图仅保存在本机。</li>
+            <li><b>图片展开</b>：子任务缩略图靠近日期并与其他操作保持紧凑间距，展开后全部图片排在正文下方，点图仍可放大。</li>
             <li><b>体验优化</b>：精简了账号设置中的说明，优化了任务属性和图片的排列，修复了若干问题。</li>
           </ul>
         </div>
@@ -322,11 +337,14 @@
             <li><b>母子任务展开</b>：计划和今日任务先列母任务，点箭头展开步骤。按母任务与待办子任务中最近日期排列，子任务按时间优先、重要性其次排列。</li>
             <li><b>坐标四象限</b>：任务按重要性和截止日期显示为点，近期拉开、远期压缩。拖动时跟随预览，松手保存；左键按住时点右键取消。</li>
             <li><b>子任务追加归类</b>：直接改标题可识别「~明天 !高」或「！！！」等标记；子任务写「@李哥 /学习」会追加归类小签，可以点×移除。</li>
-            <li><b>Plus图片</b>：子任务小加号选图，或在输入处粘贴、拖图。保存后右侧仅显示一张缩略图，多图有数量标记，点开展开完整图片。</li>
+            <li><b>图片</b>：子任务小加号选图，或在输入处粘贴、拖图。保存后右侧仅显示一张缩略图，多图有数量标记，点开展开完整图片。</li>
             <li><b>体验优化</b>：待办子任务收起时保留前三条，已完成记录按完成时间倒序；护眼提醒可选小窗或全屏，优化了日期菜单和日历议程等使用体验。</li>
           </ul>
         </div>
       </div>
+
+      <details class="rel-more">
+      <summary>更早的版本（20）</summary>
 
       <div class="rel">
         <div class="meta"><div class="ver">v1.16.0</div><div class="date">2026-09-23</div></div>
@@ -342,9 +360,6 @@
           </ul>
         </div>
       </div>
-
-      <details class="rel-more">
-      <summary>更早的版本（19）</summary>
 
       <div class="rel">
         <div class="meta"><div class="ver">v1.15.0</div><div class="date">2026-09-15</div></div>
