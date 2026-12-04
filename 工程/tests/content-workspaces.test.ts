@@ -33,16 +33,25 @@ describe("日历工作面真实交互", () => {
     expect(host.querySelector(".cal-toolbar")).not.toBeNull();
     expect(host.querySelector(".cal-task-time")!.textContent).toBe("09:30");
     click(host.querySelector("button.cal-more")!);
-    const agenda = host.querySelector('[aria-label="当天议程"]')!;
+    // 12-04 起议程是挂在 body 上的弹窗，不在日历容器里
+    const agenda = document.querySelector('[aria-label="当天议程"]')!;
+    expect(host.contains(agenda)).toBe(false);
     expect(agenda.querySelectorAll(".cal-day-row")).toHaveLength(9);
     click(button("已完成", host.querySelector('[aria-label="日历记录"]')!));
     expect(agenda.querySelectorAll(".cal-day-row")).toHaveLength(1);
     expect(agenda.textContent).toContain("合成已完成");
     expect(appStore.getState().data).toBe(before);
-    click(host.querySelector('[aria-label="收起当天议程"]')!);
-    expect(host.querySelector('[aria-label="当天议程"]')).toBeNull();
+    click(document.querySelector('[aria-label="收起当天议程"]')!);
+    expect(document.querySelector('[aria-label="当天议程"]')).toBeNull();
     act(() => host.querySelector(`[data-day="${today}"]`)!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })));
-    expect(host.querySelector('[aria-label="当天议程"]')).not.toBeNull();
+    expect(document.querySelector('[aria-label="当天议程"]')).not.toBeNull();
+    // Esc 收议程；议程里点一行 = 换成那件事的详情弹窗，不叠两层
+    act(() => { document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); });
+    expect(document.querySelector('[aria-label="当天议程"]')).toBeNull();
+    act(() => host.querySelector(`[data-day="${today}"]`)!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })));
+    click(document.querySelector('[aria-label="当天议程"] .cal-day-row')!);
+    expect(document.querySelector('[aria-label="当天议程"]')).toBeNull();
+    expect(document.querySelector('[aria-label="任务详情"]')).not.toBeNull();
   });
 
   it("月周切换和翻页保留模式、当日安排点击仍展开原任务", () => {
@@ -61,12 +70,17 @@ describe("日历工作面真实交互", () => {
     render(createElement(Calendar));
     click(host.querySelector('[aria-label="下个月"]')!);
     const future = host.querySelector('.cal-cell[data-day^="2026-11"]')!;
+    // 单击格子只描边、不弹窗（双击要留给补记），页面一点不挪
     click(future);
-    expect(host.querySelector('[aria-label="当天议程"]')!.textContent).toContain("11月");
+    expect(future.classList.contains("cal-picked")).toBe(true);
+    expect(document.querySelector('[aria-label="当天议程"]')).toBeNull();
+    act(() => future.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })));
+    expect(document.querySelector('[aria-label="当天议程"]')!.textContent).toContain("11月");
+    // 「今天」翻回本月：旧视野的议程弹窗收掉，描边落到今天
     click(button("今天", host.querySelector(".cal-nav")!));
-    expect(host.querySelector('[aria-label="当天议程"]')!.textContent).toContain("10月16日");
+    expect(host.querySelector('.cal-cell[data-day="2026-10-16"]')!.classList.contains("cal-picked")).toBe(true);
     click(button("周", host.querySelector('[aria-label="日历视图"]')!));
-    expect(host.querySelector('[aria-label="当天议程"]')).toBeNull();
+    expect(document.querySelector('[aria-label="当天议程"]')).toBeNull();
     expect(host.querySelectorAll(".cal-cell")).toHaveLength(7);
   });
 });

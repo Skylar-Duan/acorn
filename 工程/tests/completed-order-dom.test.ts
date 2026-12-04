@@ -86,8 +86,9 @@ describe("日历和今日已完成小列表", () => {
     } else {
       const today = host.querySelector(`[data-day="${todayYMD()}"]`)!;
       expect([...today.querySelectorAll(".cal-task")].map((node) => node.textContent)).toEqual(["✓日历晚完成", "✓日历早完成"]);
-      click(today);
-      expect([...host.querySelectorAll(".cal-day-row")].map((node) => node.textContent)).toEqual(["✓日历晚完成", "✓日历早完成"]);
+      // 12-04：单击只描边，完整清单走回车 / +N 弹窗（挂在 body 上）
+      act(() => today.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })));
+      expect([...document.querySelectorAll(".cal-day-row")].map((node) => node.textContent)).toEqual(["✓日历晚完成", "✓日历早完成"]);
     }
     expect(appStore.getState().data).toBe(data);
   });

@@ -29,8 +29,24 @@ HOME_WIN="$(cygpath -u "${USERPROFILE:-C:/Users/$USERNAME}")"
 MIRROR="${ACORN_ANDROID_MIRROR:-$HOME_WIN/acorn-android-build}"
 OUT="$HERE/src-tauri/target/release/bundle/android"
 
-export JAVA_HOME="${JAVA_HOME:-$LOCAL/Programs/dev/jdk-17.0.20.1+1}"
-export ANDROID_HOME="${ANDROID_HOME:-$LOCAL/Android/Sdk}"
+# 找工具的顺序：显式环境变量 → 本机 C 盘（老位置）→ S 盘共用那份（12-04 起，两台电脑都能打包）。
+# S 盘那份说明见 S:\AI\Claude Code\android-toolchain\README.md
+SHARED="${ACORN_ANDROID_TOOLCHAIN:-/s/AI/Claude Code/android-toolchain}"
+if [ -z "${JAVA_HOME:-}" ]; then
+  JAVA_HOME="$LOCAL/Programs/dev/jdk-17.0.20.1+1"
+  [ -x "$JAVA_HOME/bin/java" ] || [ -x "$JAVA_HOME/bin/java.exe" ] || JAVA_HOME="$SHARED/jdk-17.0.20.1+1"
+fi
+if [ -z "${ANDROID_HOME:-}" ]; then
+  for c in "$LOCAL/Android/Sdk" "$HOME_WIN/android-sdk" "$SHARED/android-sdk"; do
+    if [ -d "$c/ndk/27.1.12297006" ]; then ANDROID_HOME="$c"; break; fi
+  done
+  ANDROID_HOME="${ANDROID_HOME:-$SHARED/android-sdk}"
+fi
+export JAVA_HOME ANDROID_HOME
+# Gradle 本体和下载的依赖库也放 S 盘共用（12-04 用户：本机不留安卓编译的东西），换电脑不用重新下载
+if [ -z "${GRADLE_USER_HOME:-}" ] && [ -d "$SHARED/gradle-home" ]; then
+  export GRADLE_USER_HOME="$(cygpath -w "$SHARED/gradle-home")"
+fi
 export NDK_HOME="${NDK_HOME:-$ANDROID_HOME/ndk/27.1.12297006}"
 export PATH="$JAVA_HOME/bin:$ANDROID_HOME/platform-tools:$PATH"
 
@@ -206,7 +222,9 @@ while IFS= read -r apk; do
   aligned="$OUT/.aligned.apk"
   final="$OUT/Acorn_${VER}_${arch}.apk"
   "$BT/zipalign.exe" -p -f 4 "$(cygpath -w "$apk")" "$(cygpath -w "$aligned")"
-  "$BT/apksigner.bat" sign --ks "$(cygpath -w "$KS")" --ks-pass pass:android \
+  # 直接 java -jar，不走 apksigner.bat：工具放在带空格的路径（S 盘 Claude Code 下的 android-toolchain）时，
+  # bat 经 cmd 会在空格处截断（12-04 踩过：'S:\AI\Claude' 不是内部或外部命令）
+  "$JAVA_HOME/bin/java" -jar "$(cygpath -w "$BT/lib/apksigner.jar")" sign --ks "$(cygpath -w "$KS")" --ks-pass pass:android \
     --key-pass pass:android --ks-key-alias androiddebugkey \
     --out "$(cygpath -w "$final")" "$(cygpath -w "$aligned")"
   rm -f "$aligned" "$aligned.idsig" "$final.idsig"

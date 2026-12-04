@@ -89,8 +89,8 @@ describe("② 日历的手机分支：一格只有日期和点，底下常驻「
     for (const s of ['<div className="cal-head">', 'className="cal-task"', 'className="cal-quick"', "draggable", "onDrop={(e) => onDrop(e, ymd)}"]) {
       expect(desk, s).toContain(s);
     }
-    // 老的那块点开清单只给窄桌面画，手机走常驻那块
-    expect(calendarSource).toContain("{!isMobile && picked && (");
+    // 桌面的当天清单是弹窗（12-04），手机走常驻那块
+    expect(calendarSource).toContain("{!isMobile && agenda && !expanded && createPortal(");
   });
 
   // v1.15.0：这块常驻列表只留给月视图了（周视图的清单搬进了每一天自己的卡，
@@ -98,7 +98,7 @@ describe("② 日历的手机分支：一格只有日期和点，底下常驻「
   it("月视图的常驻列表：默认今天，行走 MobileRow（点一行拉任务详情那张纸），空的那天一句「这天没有安排」", () => {
     const list = calendarSource.slice(
       calendarSource.indexOf("{isMobile && mode === \"month\" &&\n          (() => {"),
-      calendarSource.indexOf("{!isMobile && picked && ("),
+      calendarSource.indexOf("{!isMobile && agenda && !expanded && createPortal("),
     );
     expect(list.length).toBeGreaterThan(200);
     expect(list).toContain("const day = picked ?? today;");

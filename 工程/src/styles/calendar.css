@@ -128,6 +128,30 @@
 .cal-desktop .cal-task-done { background: transparent; }
 .cal-desktop .cal-task .flag { width: 2px; }
 .cal-desktop .cal-more { padding: 2px 4px; border-radius: 4px; font-size: var(--fs-xs); }
+/* ---------- 桌面弹窗（12-04）：当天议程与任务详情都浮在网格上，网格原地不动 ----------
+   外形照四象限的详情弹窗（quadrant.css 的 .quad-detail-*）。那份样式只在四象限页加载，这里自带一份 */
+.cal-pop-layer { position: fixed; inset: 0; z-index: 1050; display: flex; align-items: flex-start; justify-content: center; padding: clamp(28px, 8vh, 80px) 32px 28px; background: #131a2440; overflow-y: auto; animation: cal-pop-fade var(--dur-2) var(--ease); }
+.cal-task-pop { position: relative; width: min(880px, 100%); max-height: calc(100dvh - 100px); overflow-y: auto; border-radius: var(--r-lg); box-shadow: var(--shadow); background: var(--card); overscroll-behavior: contain; }
+.cal-task-pop .task-card { margin: 0; border: 0; box-shadow: none; padding-top: 30px; }
+.cal-pop-close { position: absolute; right: 10px; top: 8px; z-index: 1; display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border-radius: 6px; color: var(--ink-3); background: var(--card); }
+.cal-pop-close:hover { color: var(--ink); background: var(--bg); }
+.cal-agenda-pop { display: flex; flex-direction: column; width: min(440px, 100%); max-height: calc(100dvh - 100px); border-radius: var(--r-lg); box-shadow: var(--shadow); background: var(--card); padding: 16px 18px 8px; }
+.cal-agenda-rows { display: flex; flex-direction: column; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+.cal-agenda-pop .cal-daylist-head { display: flex; align-items: center; gap: 8px; flex: none; padding-bottom: 10px; border-bottom: 1px solid var(--hair); font-size: var(--fs-sm); }
+.cal-agenda-pop .cal-daylist-head b { font-family: var(--heading); font-size: var(--fs-md); }
+.cal-agenda-pop .cal-daylist-wd { color: var(--ink-3); font-size: var(--fs-xs); }
+.cal-agenda-pop .cal-daylist-x { margin-left: auto; width: 28px; height: 28px; font-size: 18px; color: var(--ink-3); border-radius: 6px; }
+.cal-agenda-pop .cal-daylist-x:hover { background: var(--accent-soft); color: var(--accent); }
+.cal-agenda-pop .cal-day-row { display: flex; align-items: center; gap: 8px; padding: 12px 0; text-align: left; flex: none; border-bottom: 1px solid var(--hair); font-size: var(--fs-sm); color: var(--ink); }
+.cal-agenda-pop .cal-day-row:last-child { border: 0; }
+.cal-agenda-pop .cal-day-row:hover { color: var(--accent); }
+.cal-agenda-pop .cal-day-row .flag { flex: none; width: 3px; height: 14px; border-radius: 2px; }
+.cal-agenda-pop .cal-day-title { flex: 1; min-width: 0; overflow-wrap: anywhere; line-height: 1.6; }
+.cal-agenda-pop .cal-day-time { flex: none; font-size: var(--fs-xs); color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.cal-agenda-pop .cal-day-row.done .cal-day-title { color: var(--ink-3); text-decoration: line-through; }
+.cal-agenda-pop .cal-daylist-empty { padding: 24px 0; color: var(--ink-3); font-size: var(--fs-xs); }
+@keyframes cal-pop-fade { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .cal-pop-layer { animation: none; } }
 .cal-desktop .cal-daylist { display: flex; flex-direction: column; min-width: 0; max-height: 250px; overflow-y: auto; border: 1px solid var(--hair); border-radius: var(--r-md); background: var(--card); padding: 16px; }
 .cal-desktop .cal-daylist-head { display: flex; align-items: center; gap: 8px; flex: none; padding-bottom: 10px; border-bottom: 1px solid var(--hair); font-size: var(--fs-sm); }
 .cal-desktop .cal-daylist-wd { color: var(--ink-3); font-size: var(--fs-xs); }

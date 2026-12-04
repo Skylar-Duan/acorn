@@ -2,7 +2,8 @@
 //
 // 2026-08-31 起做完的事也进日历，按**实际完成日**落格（不是原计划日——逾期补做的事
 // 得落在真正做完那天）。头上三选一：全部 / 计划 / 已完成。
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { createPortal } from "react-dom";
 import type { Task } from "../core/model";
 import { addDays, cmpYMD, dayOfWeek, daysInMonth, monthStart, todayYMD, weekStart } from "../core/dates";
 import type { DateRow } from "../core/store";
@@ -161,11 +162,10 @@ function loadFilter(): CalFilter {
 export default function Calendar() {
   const data = useApp((s) => s.data);
   const expandedId = useApp((s) => s.ui.expandedId);
-  const detail = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!isMobile && expandedId) detail.current?.scrollIntoView?.({ block: "nearest", behavior: "auto" });
-  }, [expandedId]);
   const today = todayYMD();
+  /** 桌面：弹窗里列全的那一天（12-04 起当天议程是弹窗，不再挤进网格旁边 / 下面把页面顶走）。
+   *  picked 在桌面上只管「哪一格描边」，单击格子不弹——双击还要留给补记 */
+  const [agenda, setAgenda] = useState<string | null>(null);
   const [mode, setMode] = useState<CalMode>(loadMode);
   /** 月视图：当前展示月份的一号；周视图：当前展示那一周的周一 */
   const [anchor, setAnchor] = useState(() => normalizeAnchor(today, loadMode()));
@@ -186,6 +186,7 @@ export default function Calendar() {
     // 周视图里 picked 还兼当「哪张日卡摊开着」（v1.15.0），所以切过去得明确落在今天那张上：
     // 置成 null 的话七张卡全是收着的，下半屏又变回一片留白（v1.12.0 那个老毛病）
     setPicked(isMobile && m === "week" ? today : null);
+    setAgenda(null);
     try {
       localStorage.setItem(MODE_KEY, m);
     } catch {
@@ -272,12 +273,27 @@ export default function Calendar() {
     return `${mdLabel(anchor, startYear)} – ${mdLabel(end, endYear)}`;
   })();
 
+  // 桌面两层弹窗的 Esc：任务详情那层由 TaskCard / App 的全局键收（收卡 = expandTask(null)），
+  // 这里只管当天议程那层，而且详情开着时不抢——先收上面那层
+  useEffect(() => {
+    if (isMobile || !agenda || expandedId) return;
+    function onAgendaKey(e: KeyboardEvent) {
+      if (e.key !== "Escape") return;
+      e.stopPropagation();
+      setAgenda(null);
+    }
+    document.addEventListener("keydown", onAgendaKey);
+    return () => document.removeEventListener("keydown", onAgendaKey);
+  }, [agenda, expandedId]);
+
   function goPrev() {
     if (!isMobile) setPicked(null);
+    setAgenda(null);
     setAnchor((a) => (mode === "week" ? addDays(a, -7) : monthStart(addDays(a, -1))));
   }
   function goNext() {
     if (!isMobile) setPicked(null);
+    setAgenda(null);
     // 月视图：一号加上当月天数正好落到下月一号
     setAnchor((a) =>
       mode === "week" ? addDays(a, 7) : addDays(a, daysInMonth(Number(a.slice(0, 4)), Number(a.slice(5, 7)))),
@@ -374,7 +390,7 @@ export default function Calendar() {
 
       {/* 模式挂在容器上：窄屏周视图要把七列拍成七行，那时候上面那排「一二三…」的
           列头就没有意义了，得能选中它关掉，而列头自己不知道现在是月还是周 */}
-      <div className={`view-body cal-body${mode === "week" ? " cal-week-mode" : ""}${!isMobile && picked ? " cal-has-agenda" : ""}${expanded ? " cal-has-detail" : ""}`}>
+      <div className={`view-body cal-body${mode === "week" ? " cal-week-mode" : ""}${isMobile && expanded ? " cal-has-detail" : ""}`}>
         <div className="cal-board">
         <div className="cal-week">
           {WEEK_HEAD.map((w) => (
@@ -513,10 +529,11 @@ export default function Calendar() {
                 tabIndex={0}
                 role="group"
                 aria-label={`${mdLabel(ymd, true)}的安排`}
+                // 单击只描边：弹窗挂在单击上，双击补记的第二下就落到遮罩上了
                 onClick={() => setPicked((cur) => (cur === ymd ? null : ymd))}
                 onKeyDown={(e) => {
                   if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) {
-                    e.preventDefault(); setPicked((cur) => cur === ymd ? null : ymd);
+                    e.preventDefault(); setPicked(ymd); setAgenda(ymd);
                   }
                 }}
                 onDoubleClick={() => {
@@ -546,7 +563,7 @@ export default function Calendar() {
                         {doneCount}
                       </span>
                     )}
-                    {hidden > 0 && <button type="button" className="cal-more" aria-label={`查看${mdLabel(ymd, false)}的全部${open.length + done.length}条安排`} onClick={(e) => { e.stopPropagation(); setPicked(ymd); }}>+{hidden}</button>}
+                    {hidden > 0 && <button type="button" className="cal-more" aria-label={`查看${mdLabel(ymd, false)}的全部${open.length + done.length}条安排`} onClick={(e) => { e.stopPropagation(); setPicked(ymd); setAgenda(ymd); }}>+{hidden}</button>}
                   </span>
                 </div>
                 {/* 补记输入框排在条目之前：排最后会被挤出可视区，得靠浏览器滚一下才露出来，
@@ -657,53 +674,81 @@ export default function Calendar() {
             );
           })()}
 
-        {/* 桌面选中日完整议程。宽屏侧列，窄窗下排，所有未展示的记录都有持续入口。 */}
-        {!isMobile && picked && (
-          <div className="cal-daylist" role="region" aria-label="当天议程">
-            <div className="cal-daylist-head">
-              <b>{mdLabel(picked, picked.slice(0, 4) !== today.slice(0, 4))}</b>
-              <span className="cal-daylist-wd">周{WEEK_HEAD[(dayOfWeek(picked) + 6) % 7]}</span>
-              <button className="cal-daylist-x" aria-label="收起当天议程" onClick={() => setPicked(null)}><Icon name="close" size={16} /></button>
+        {/* 桌面当天议程：弹窗（12-04 用户：点日历要弹出来，不要在下面展开、不要让页面移位）。
+            挂到 body 上：日历这一页的祖先里有滚动容器，fixed 的遮罩放在里面容易被裁 */}
+        {!isMobile && agenda && !expanded && createPortal(
+          <div
+            className="cal-pop-layer"
+            onMouseDown={(e) => {
+              if (e.target === e.currentTarget) setAgenda(null);
+            }}
+          >
+            <div className="cal-agenda-pop" role="dialog" aria-modal="true" aria-label="当天议程">
+              <div className="cal-daylist-head">
+                <b>{mdLabel(agenda, agenda.slice(0, 4) !== today.slice(0, 4))}</b>
+                <span className="cal-daylist-wd">周{WEEK_HEAD[(dayOfWeek(agenda) + 6) % 7]}</span>
+                <button className="cal-daylist-x" aria-label="收起当天议程" onClick={() => setAgenda(null)}><Icon name="close" size={16} /></button>
+              </div>
+              {(() => {
+                const slot = byDay.get(agenda);
+                const open = filter === "done" ? [] : slot?.open ?? [];
+                const done = filter === "plan" ? [] : slot?.done ?? [];
+                if (open.length === 0 && done.length === 0) {
+                  return <div className="cal-daylist-empty">这天没有安排</div>;
+                }
+                // 点一行 = 换成那件事的详情弹窗（议程这层先收，不叠两层遮罩）
+                const openTask = (id: string) => { setAgenda(null); expandTask(id); };
+                return (
+                  <div className="cal-agenda-rows">
+                    {open.map((t) => (
+                      <button key={t.id} className="cal-day-row" onClick={() => openTask(t.id)}>
+                        <span className={`flag p${t.priority}`} />
+                        <span className="cal-day-title">{t.title || "（未命名）"}</span>
+                        {taskTime(t) && <span className="cal-day-time">{taskTime(t)}</span>}
+                      </button>
+                    ))}
+                    {done.map((r) => (
+                      <button
+                        key={rowKey(r)}
+                        className="cal-day-row done"
+                        onClick={() => openTask(r.task.id)}
+                      >
+                        <span className="cal-check">✓</span>
+                        <span className="cal-day-title">
+                          {/* 做完的子任务写成「母 › 子」，跟「已完成」视图一个口径 */}
+                          {(r.sub ? `${r.task.title} › ${r.sub.title}` : r.task.title) || "（未命名）"}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                );
+              })()}
             </div>
-            {(() => {
-              const slot = byDay.get(picked);
-              const open = filter === "done" ? [] : slot?.open ?? [];
-              const done = filter === "plan" ? [] : slot?.done ?? [];
-              if (open.length === 0 && done.length === 0) {
-                return <div className="cal-daylist-empty">这天没有安排</div>;
-              }
-              return (
-                <>
-                  {open.map((t) => (
-                    <button key={t.id} className="cal-day-row" onClick={() => expandTask(t.id)}>
-                      <span className={`flag p${t.priority}`} />
-                      <span className="cal-day-title">{t.title || "（未命名）"}</span>
-                      {taskTime(t) && <span className="cal-day-time">{taskTime(t)}</span>}
-                    </button>
-                  ))}
-                  {done.map((r) => (
-                    <button
-                      key={rowKey(r)}
-                      className="cal-day-row done"
-                      onClick={() => expandTask(r.task.id)}
-                    >
-                      <span className="cal-check">✓</span>
-                      <span className="cal-day-title">
-                        {/* 做完的子任务写成「母 › 子」，跟「已完成」视图一个口径 */}
-                        {(r.sub ? `${r.task.title} › ${r.sub.title}` : r.task.title) || "（未命名）"}
-                      </span>
-                    </button>
-                  ))}
-                </>
-              );
-            })()}
-          </div>
+          </div>,
+          document.body,
         )}
 
-        {expanded && (
-          <div className="cal-detail" ref={detail}>
-            {/* key 必不可少：不给 key，切换展开的任务时 React 会复用同一个实例，
-                已完成子任务的折叠状态、标题编辑草稿都会从上一张卡串到下一张 */}
+        {/* 桌面任务详情：同样是弹窗，网格原地不动。点遮罩收卡；Esc 由 TaskCard / App 全局键收 */}
+        {!isMobile && expanded && createPortal(
+          <div
+            className="cal-pop-layer"
+            onMouseDown={(e) => {
+              if (e.target === e.currentTarget) expandTask(null);
+            }}
+          >
+            <div className="cal-task-pop" role="dialog" aria-modal="true" aria-label="任务详情">
+              <button type="button" className="cal-pop-close" aria-label="关闭任务详情" onClick={() => expandTask(null)}><Icon name="close" size={19} /></button>
+              {/* key 必不可少：不给 key，切换展开的任务时 React 会复用同一个实例，
+                  已完成子任务的折叠状态、标题编辑草稿都会从上一张卡串到下一张。
+                  detailMode：跟四象限的详情弹窗同一套——Esc 先收卡里的小菜单，再收卡 */}
+              <TaskCard key={expanded.id} task={expanded} detailMode />
+            </div>
+          </div>,
+          document.body,
+        )}
+
+        {isMobile && expanded && (
+          <div className="cal-detail">
             <TaskCard key={expanded.id} task={expanded} />
           </div>
         )}

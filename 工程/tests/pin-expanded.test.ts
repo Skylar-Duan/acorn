@@ -452,9 +452,10 @@ describe("视图接线", () => {
     expect(listViewSource).toContain("{g.rows.length > 0 && g.label && (");
   });
 
-  it("日历不用钉：卡片本来就画在网格外面那块固定的详情区，日子怎么改它都不挪窝", () => {
-    expect(calendarViewSource).toContain('<div className="cal-detail" ref={detail}>');
-    expect(calendarViewSource).toContain("<TaskCard key={expanded.id} task={expanded} />");
+  it("日历不用钉：卡片画在网格外面（桌面是弹窗，手机是底下的详情区），日子怎么改它都不挪窝", () => {
+    expect(calendarViewSource).toContain('<div className="cal-task-pop" role="dialog" aria-modal="true" aria-label="任务详情">');
+    expect(calendarViewSource).toContain("<TaskCard key={expanded.id} task={expanded} detailMode />");
+    expect(calendarViewSource).toContain('<div className="cal-detail">');
     expect(calendarViewSource).not.toContain("usePinExpanded");
   });
 

@@ -419,7 +419,7 @@ describe("⑤ 每一天是一张能摊开的卡", () => {
 describe("⑥ 底下那块完整清单：只留给月视图，周视图的清单在各自的卡里", () => {
   const list = calendarSource.slice(
     calendarSource.indexOf("{isMobile && mode === \"month\" &&\n          (() => {"),
-    calendarSource.indexOf("{!isMobile && picked && ("),
+    calendarSource.indexOf("{!isMobile && agenda && !expanded && createPortal("),
   );
 
   it("🔴 周视图不再在屏幕最底下另摆一块——PM 原话「不要放在最下面」", () => {
@@ -444,8 +444,8 @@ describe("⑥ 底下那块完整清单：只留给月视图，周视图的清单
     expect(rows).toContain('<div className="mcard">');
     expect(rows).toContain("这天没有安排");
     // 手机这一路只此一处渲染 MobileRow、只此一处写那句「这天没有安排」
-    // （桌面窄屏那块 {!isMobile && picked &&} 是另一套行，它自己那句不算）
-    const mobilePart = calendarSource.slice(0, calendarSource.indexOf("{!isMobile && picked && ("));
+    // （桌面议程弹窗 {!isMobile && agenda &&} 是另一套行，它自己那句不算）
+    const mobilePart = calendarSource.slice(0, calendarSource.indexOf("{!isMobile && agenda && !expanded && createPortal("));
     expect(mobilePart.split("<MobileRow").length - 1).toBe(2);
     expect(mobilePart.split("这天没有安排").length - 1).toBe(1);
   });
