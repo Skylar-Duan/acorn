@@ -559,7 +559,8 @@ describe("清空的范围要跟「找回数据」扫的范围一样宽，但得�
   it("橡果写出去的每一种备份名都在清理集合里——加一种就得登记一种", () => {
     // Settings 里的导入前备份是前端自己拼的文件名，Rust 那边的前缀集合必须盖得住它
     expect(settingsSource).toContain("pre-import-");
-    expect(rustSource).toContain('const BACKUP_PREFIXES: [&str; 3] = ["data", "pre-restore", "pre-import"]');
+    // 12-04 加了 AI 第一次写入前的快照 pre-ai（core/aiBridge.ts 的 snapshotBackup("pre-ai")）
+    expect(rustSource).toContain('const BACKUP_PREFIXES: [&str; 4] = ["data", "pre-restore", "pre-import", "pre-ai"]');
     // snapshot_backup 只收登记过的前缀，堵死「写得出来却清不掉」那条缝
     const snap = rustSource.slice(
       rustSource.indexOf("fn snapshot_backup"),

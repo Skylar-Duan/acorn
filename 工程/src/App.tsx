@@ -28,6 +28,8 @@ import UpdateDialog, { UpdateNudge } from "./components/UpdateDialog";
 import NewerDataDialog from "./components/NewerDataDialog";
 import ChangelogDialog from "./components/ChangelogDialog";
 import QuickAddDialog from "./components/QuickAddDialog";
+import AiProposalDialog from "./components/AiProposalDialog";
+import { initAiBridge } from "./core/aiBridge";
 import CategoryCreationHost from "./components/CategoryCreationDialog";
 import AccountCorner from "./components/AccountPopover";
 import PostponeButton from "./components/PostponeMenu";
@@ -321,6 +323,11 @@ export default function App() {
       });
   }, [loaded, loadError]);
 
+  // AI 读写（12-04）：账本加载完再接上本机连接的请求，没加载完时 Rust 那边转来的请求会在执行层里被挡下
+  useEffect(() => {
+    if (loaded && !loadError && isDesktopShell) void initAiBridge();
+  }, [loaded, loadError]);
+
   // key 是给 B3 用的：清单/需求方/标签共用 ListView 这一个组件，
   // 不给 key 的话它们之间来回切属于「同一个组件换了个 prop」，.view-body 不重挂，淡入就不播。
   // 光用 view 还不够：清单 A → 清单 B 的 view 一直是 "list"，需求方和标签同理，
@@ -444,6 +451,8 @@ export default function App() {
       {changelogOpen && <ChangelogDialog />}
       {/* 「记一条」弹窗只在桌面：手机上那个动作是右下角的 ＋（QuickAddSheet） */}
       {!isMobile && quickAddOpen && <QuickAddDialog />}
+      {/* AI 读写的「待你确认」（12-04）：只有电脑 App 有本机连接 */}
+      {isDesktopShell && <AiProposalDialog />}
       {!isMobile && <CategoryCreationHost />}
       {paletteOpen && <CommandPalette />}
       {searchOpen && <SearchOverlay />}

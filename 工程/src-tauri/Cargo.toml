@@ -23,8 +23,13 @@ tauri-plugin-single-instance = "2"
 # APK 交给系统安装器走的是 App 自己的 InstallPlugin（gen/android 里的 .kt + lib.rs 的 install_apk）
 tauri-plugin-opener = "2"
 serde = { version = "1", features = ["derive"] }
-serde_json = "1"
+# preserve_order：AI 读写替用户改 ~/.claude.json 时保持原来的键顺序，不把别人的配置文件打乱
+serde_json = { version = "1", features = ["preserve_order"] }
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
+
+# AI 读写的本机连接（只在电脑上编，见 src/ai_access.rs）
+[target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
+tiny_http = "0.12"
 
 [profile.release]
 panic = "abort"

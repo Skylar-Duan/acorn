@@ -1,0 +1,40 @@
+/* AI 读写：「待你确认」弹窗 + 设置里的连接行（12-04，外形照 方案/新版橡果/预览/橡果 2.0 电脑预览.html） */
+
+/* ---------- 待你确认 ---------- */
+.overlay.aip-back { align-items: flex-start; z-index: 130; }
+.modal.aip { width: min(560px, calc(100vw - 32px)); min-width: 0; max-width: 560px; display: flex; flex-direction: column; max-height: min(76vh, 720px); padding: 0; }
+.aip-head { display: flex; align-items: flex-start; gap: 12px; padding: 18px 22px 8px; }
+.aip-mark { flex: none; display: flex; color: var(--accent); margin-top: 3px; }
+.aip-head h2 { margin: 0; font-family: var(--sans); font-size: 17px; font-weight: 600; letter-spacing: -.01em; }
+.aip-head p { margin: 4px 0 0; font-size: var(--fs-sm); color: var(--ink-2); line-height: 1.55; }
+.aip-x { margin-left: auto; flex: none; width: 28px; height: 28px; border-radius: 7px; display: grid; place-items: center; color: var(--ink-3); }
+.aip-x:hover { background: var(--accent-soft); color: var(--accent); }
+.aip-body { padding: 4px 22px 6px; overflow-y: auto; min-height: 0; }
+.aip-item { display: flex; gap: 10px; align-items: flex-start; padding: 10px 0; border-bottom: 1px solid var(--hair); cursor: pointer; }
+.aip-item:last-child { border-bottom: 0; }
+.aip-item input { margin: 3px 0 0; width: 15px; height: 15px; accent-color: var(--accent); flex: none; cursor: pointer; }
+.aip-op { flex: none; width: 72px; text-align: center; font-size: var(--fs-xs); padding: 1px 0; border-radius: 5px; background: var(--bg); color: var(--ink-2); margin-top: 1px; }
+.aip-op.warn { color: var(--danger, #C0564A); }
+.aip-tx { font-size: var(--fs-sm); color: var(--ink); line-height: 1.5; overflow-wrap: anywhere; }
+.aip-rs { font-size: var(--fs-xs); color: var(--ink-3); margin-top: 2px; line-height: 1.5; }
+.aip-foot { display: flex; align-items: center; gap: 8px; padding: 12px 22px 16px; border-top: 1px solid var(--hair); }
+.aip-foot .aip-note { margin-right: auto; font-size: var(--fs-xs); color: var(--ink-3); }
+.aip-all { font-size: var(--fs-xs); color: var(--accent); margin-right: 4px; }
+
+/* ---------- 设置 · AI 读写 ---------- */
+.ai-conn { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border: 1px solid var(--hair); border-radius: var(--r-md); margin-top: 8px; background: var(--card); }
+.ai-conn.off { opacity: .55; }
+.ai-logo { width: 32px; height: 32px; border-radius: 8px; display: grid; place-items: center; font-weight: 700; font-size: 13px; flex: none; }
+.ai-logo.claude { background: #F2E6DC; color: #B8653A; }
+.ai-logo.codex { background: var(--bg); color: var(--ink-2); }
+.ai-conn-name { font-size: var(--fs-md); color: var(--ink); }
+.ai-conn-st { font-size: var(--fs-xs); color: var(--ink-3); margin-top: 1px; display: flex; align-items: center; gap: 5px; }
+.ai-conn-st i { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
+.ai-conn .btn { margin-left: auto; }
+.ai-log-h { font-size: var(--fs-xs); font-weight: 600; color: var(--ink-2); margin: 18px 0 4px; }
+.ai-log { font-size: var(--fs-sm); color: var(--ink-2); }
+.ai-log div { display: flex; gap: 12px; padding: 4px 0; }
+.ai-log span { width: 44px; flex: none; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.ai-renew { margin-top: 10px; font-size: var(--fs-xs); color: var(--ink-3); }
+.ai-renew button { color: var(--ink-2); text-decoration: underline; text-underline-offset: 2px; }
+.ai-renew button:hover { color: var(--accent); }

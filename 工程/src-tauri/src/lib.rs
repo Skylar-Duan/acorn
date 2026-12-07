@@ -16,14 +16,18 @@ use tauri::{
 };
 
 const APP_ID: &str = "com.cdpandas.acorn";
+
+/// AI 读写（本机连接 + stdio 桥），只在电脑上
+#[cfg(desktop)]
+pub mod ai_access;
 const BACKUP_KEEP: usize = 30;
 
-/// 橡果会写进 `backups/` 的文件名前缀，一共就这三种：
-/// 每日轮换 `data-YYYYMMDD.json`、覆盖前 `pre-restore-*.json`、导入前 `pre-import-*.json`。
+/// 橡果会写进 `backups/` 的文件名前缀，一共就这四种：
+/// 每日轮换 `data-YYYYMMDD.json`、覆盖前 `pre-restore-*.json`、导入前 `pre-import-*.json`、AI 第一次写入前 `pre-ai-*.json`（12-04 AI 读写）。
 ///
 /// **「清空本机」按这一组删**（见 is_acorn_backup_name）：那个目录不归橡果独占，
 /// 不能整个递归删掉。所以**再加一种备份就必须加进这里**，否则清空之后它会留在盘上。
-const BACKUP_PREFIXES: [&str; 3] = ["data", "pre-restore", "pre-import"];
+const BACKUP_PREFIXES: [&str; 4] = ["data", "pre-restore", "pre-import", "pre-ai"];
 
 struct DataDir(Mutex<PathBuf>);
 
@@ -960,6 +964,22 @@ async fn eye_care_visibility(app: AppHandle, visible: bool) -> Result<(), String
     { let _ = (app, visible); Err("护眼独立窗口仅在电脑可用".into()) }
 }
 
+// AI 读写的命令：电脑上转给 ai_access；手机上没有这项功能，留桩让那张共用的命令表编得过
+#[cfg(desktop)]
+use ai_access::{ai_access_get, ai_access_set, ai_connect, ai_respond};
+#[cfg(mobile)]
+#[tauri::command]
+fn ai_access_get() -> serde_json::Value { serde_json::json!({"enabled": false, "running": false}) }
+#[cfg(mobile)]
+#[tauri::command]
+fn ai_access_set(_enabled: bool) -> Result<serde_json::Value, String> { Err("手机上没有 AI 读写".into()) }
+#[cfg(mobile)]
+#[tauri::command]
+fn ai_respond(_req_id: u64, _result: serde_json::Value) {}
+#[cfg(mobile)]
+#[tauri::command]
+fn ai_connect(_target: String, _renew: Option<bool>) -> Result<serde_json::Value, String> { Err("手机上没有 AI 读写".into()) }
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let builder = tauri::Builder::default()
@@ -978,6 +998,7 @@ pub fn run() {
         .plugin(tauri_plugin_single_instance::init(|app, _argv, _cwd| {
             show_main(app);
         }))
+        .manage(ai_access::AiShared(std::sync::Arc::new(ai_access::AiState::default())))
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .plugin(tauri_plugin_autostart::init(
             tauri_plugin_autostart::MacosLauncher::LaunchAgent,
@@ -1037,6 +1058,8 @@ pub fn run() {
                     std::thread::sleep(std::time::Duration::from_secs(1));
                     let _ = eye_app.emit_to("main", "eye-care:tick", ());
                 });
+                // AI 读写：开关开着就起本机连接（只起线程，不碰窗口）
+                ai_access::autostart(_app.handle());
             }
             Ok(())
         })
@@ -1106,6 +1129,10 @@ pub fn run() {
             exit_app,
             write_text_file,
             read_text_file,
+            ai_access_get,
+            ai_access_set,
+            ai_respond,
+            ai_connect,
         ])
         .run(tauri::generate_context!())
         .expect("error while running acorn");

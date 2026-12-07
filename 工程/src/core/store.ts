@@ -338,6 +338,12 @@ function mutate(
   const images = finalizeImageMutation(cur, fn(cur));
   const next = stamp(cur, cleanupImagesForActiveAccount(images.data));
   if (next === cur) return; // 无操作（如对已完成任务再次 complete）不压栈不落盘、也不打断合并
+  if (batchDepth > 0) {
+    // 批量中（runBatch）：只改数据、照常落盘；撤销栈与提示由 runBatch 收尾时统一记一次
+    appStore.setState({ data: next });
+    scheduleSave();
+    return;
+  }
   if (!opts?.skipUndo) {
     redoStack = [];
     const key = opts?.coalesceKey;
@@ -649,6 +655,39 @@ function regenReminder(t: Task, newDue: string): string | null {
   if (t.dueTime) return toLocalDT(newDue, t.dueTime);
   if (t.reminder) return toLocalDT(newDue, t.reminder.slice(11));
   return null;
+}
+
+/** 批量深度。>0 时 mutate 不压撤销栈、不弹提示（见 runBatch） */
+let batchDepth = 0;
+
+/** 一批改动 = 撤销栈里的一步（AI 读写用：AI 一次改 20 件，撤销一下全回来）。
+ *  fn 里照常调用现有的写函数（addTask / updateTask / completeTasks …），业务口径一个字不复制；
+ *  批量期间那些函数各自的 mutate 只改数据，收尾时这里压**一张**改前快照、弹**一条**提示。
+ *  fn 抛错时已经写进去的部分整体回滚，不留半批。返回这一批有没有真的改到东西 */
+export function runBatch(label: string, fn: () => void): boolean {
+  const before = appStore.getState().data;
+  batchDepth++;
+  try {
+    fn();
+  } catch (e) {
+    batchDepth--;
+    if (batchDepth === 0 && appStore.getState().data !== before) {
+      appStore.setState({ data: before });
+      scheduleSave();
+    }
+    throw e;
+  }
+  batchDepth--;
+  if (batchDepth > 0) return appStore.getState().data !== before;
+  const after = appStore.getState().data;
+  if (after === before) return false;
+  redoStack = [];
+  coalesce = null;
+  undoStack.push(before);
+  if (undoStack.length > UNDO_CAP) undoStack.shift();
+  appStore.setState({ undoDepth: undoStack.length });
+  showToast(label, true);
+  return true;
 }
 
 export function addTask(input: AddTaskInput): string {

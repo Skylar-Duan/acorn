@@ -8,6 +8,7 @@
 // 按照其他 app 的一般习惯」）：常用开关在最前，主题外观次之，账号与数据居中，
 // 版本更新这类一年点不了几次的沉到底 —— iOS 设置 / Notion / Todoist 都是这个走法。
 // 原来独立的「一句话记事」并进「通用」，在里面叫「快捷用语指南」。
+import AiAccessSettings from "../components/AiAccessSettings";
 import { useEffect, useState } from "react";
 import type { AppData, Priority, Settings as AppSettings, Task, ThemeName } from "../core/model";
 import { APP_VERSION, DATA_VERSION } from "../core/model";
@@ -52,7 +53,7 @@ import "../styles/settings.css";
 const SET_FOLD_PREFIX = "acorn-set-";
 /** 设置页所有节共用这一个 group：useFold 凭它保证「一次只摊开一节」 */
 const SET_GROUP = "settings";
-const SECTION_ICONS: Record<string, IconName> = { cloud: "person", general: "sliders", "eye-care": "eye", sidebar: "grid", look: "palette", data: "folder", io: "file", update: "download", feedback: "feedback" };
+const SECTION_ICONS: Record<string, IconName> = { cloud: "person", general: "sliders", "eye-care": "eye", sidebar: "grid", look: "palette", data: "folder", ai: "devices", io: "file", update: "download", feedback: "feedback" };
 
 /**
  * 设置页的一节（v1.9.1 起可折叠）。
@@ -668,6 +669,13 @@ export default function Settings() {
               </div>
             ))}
         </SetSection>
+
+        {/* ---------- AI 读写（12-04，只在电脑 App） ---------- */}
+        {isDesktopShell && (
+          <SetSection id="ai" title="AI 读写" summary="让电脑上的 Claude、Codex 读取和整理你的任务">
+            <AiAccessSettings />
+          </SetSection>
+        )}
 
         {/* ---------- 导出与导入 ---------- */}
         {/* 安卓 App 存不了文件，这一节只剩一句说明——10-30 起手机上整节不摆 */}

@@ -7,6 +7,16 @@
 > 2026-09-18 起：三端各排各的号，改动先攒在下面「未发布」里、不给号；用户说发布时再定每一端的号，
 > 这一节改成带号的标题，同时往 `changelog.ts` 补产品向条目。验收单是 `../交付验收/橡果 v1 怎么验.html`。
 
+## 桌面 v1.17.4 · 2026-12-07（2.0 这一轮 A 期：AI 读写）
+
+用户 12-07：「先做出来吧」「打包好了都要推服务器然后把之前服务器的版本删了」。spec：`../_work/261204-A期-AI读写-执行spec.md`。发布脚本 `publish-exe.sh` / `publish-apk.sh` 改为服务器只留最新 1 个包。
+
+- Rust `src-tauri/src/ai_access.rs`（只在桌面编）：tiny_http 绑 127.0.0.1:47011（占用顺延到 47020），只收 `POST /mcp`；Host 必须是本机、带 Origin 一律 403、Bearer 常量时间比对、开关关着 403、请求体 ≤ 2 MB。JSON-RPC：initialize / ping / tools/list / tools/call / 通知 202；tools/list、tools/call 经 `emit_to("main","ai:request")` 转前端，`ai_respond` 回结果，等 20 秒。设置存 app config 目录 `ai-access.json`（开关、64 位密钥、端口），不进 data.json。命令 `ai_access_get / ai_access_set / ai_respond / ai_connect`（手机上是桩）。`ai_connect`：Claude 先走 `claude mcp add`，没有命令行就直接合并进 `~/.claude.json` 的 mcpServers（写前备份 `.claude.json.bak-acorn`，`serde_json` 开 `preserve_order` 保住键顺序）；Codex 替换 `~/.codex/config.toml` 的 `[mcp_servers.acorn]` 段（写前备份）。`main.rs`：`--mcp-stdio` 在进 Builder 前分走做 stdio 桥（参数 `--port/--token` 优先于读文件，绕开 MSIX 下 %APPDATA% 重定向）。`BACKUP_PREFIXES` 加 `pre-ai`。
+- 前端 `core/aiBridge.ts`：9 个工具（overview / list_tasks / get_task / today / create_tasks / update_tasks / add_subtasks / propose_changes / proposal_status）；整批先校验、任何一条不合法整批不写；首次写入前 `snapshotBackup("pre-ai")`，失败拒写；改日期 `noPostponeCount`；追加备注署名「— Claude · 12-04 14:30：」；不返回图片数据。完成 / 放弃 / 删除 / 改标题 / 新建清单（可带 ids 移入）走提议队列，`AiProposalDialog` 逐条勾选，执行时复用 completeTasks / dropTasks / deleteTasks / updateTask / addList / 子任务函数，已被改掉的条目跳过并回报。
+- `store.runBatch(label, fn)`：批量期间 mutate 只改数据、照常落盘，收尾压一张快照、弹一条提示；fn 抛错整批回滚。
+- 设置新增「AI 读写」一节（数据之后），`components/AiAccessSettings.tsx` + `styles/ai.css`。
+- 测试：`tests/ai-bridge.test.ts` 11 条；Rust 11 条（守门、分派、密钥、Codex 段替换、~/.claude.json 合并保序）；`settings-layout`、`data-safety` 两处钉住的清单补新项。冒烟 `scripts/ai-access-smoke.mjs`（默认只读）。
+
 ## 桌面 v1.17.3 · 安卓 v1.17.1 · 2026-12-04
 
 用户 12-04：「对 AI 的那个是一个大的设计，在那之前可以先发一个版本。」

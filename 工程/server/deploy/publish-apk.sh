@@ -3,7 +3,7 @@
 # 把一个安卓安装包发到服务器，让手机上的橡果自己能查到、自己能下。
 #
 # 做三件事：
-#   1. 把 APK 传到 /var/lib/acorn-sync/public/android/
+#   1. 把 APK 传到 /var/www/acorn-public/android/
 #   2. 写 latest.json（版本号、大小、sha256、更新说明）
 #   3. 把老包留着但只留最近 3 个（有人正在下旧包的路上，别当场抽走）
 #
@@ -32,7 +32,8 @@ HOST="${ACORN_DEPLOY_HOST:-root@47.85.52.202}"
 SSH_KEY="${ACORN_SSH_KEY:-/s/AI/Claude Code/claude-home/resources/ssh/id_ed25519}"
 REMOTE_DIR="/var/www/acorn-public/android"
 if [ "$BETA" = 1 ]; then REMOTE_DIR="$REMOTE_DIR/beta"; fi
-KEEP=3
+# 2026-12-07 用户：服务器上只留最新版，旧版一律删掉
+KEEP=1
 
 SSH=(ssh -i "$SSH_KEY" -o StrictHostKeyChecking=accept-new "$HOST")
 SCP=(scp -i "$SSH_KEY" -o StrictHostKeyChecking=accept-new)
@@ -92,7 +93,7 @@ echo "=== 清理老包（留最近 $KEEP 个）"
 "${SSH[@]}" bash -s <<REMOTE
 set -euo pipefail
 cd "$REMOTE_DIR"
-ls -1t *.apk 2>/dev/null | tail -n +$((KEEP + 1)) | while read -r old; do
+ls -1t *.apk 2>/dev/null | grep -v "^Acorn-latest" | tail -n +$((KEEP + 1)) | while read -r old; do
   echo "  删掉 \$old"
   rm -f -- "\$old"
 done

@@ -121,12 +121,12 @@ describe("② 「一句话记事」并进「通用」，在里面叫「快捷用
 });
 
 describe("③ 顺序按主流 App 的习惯来", () => {
-  it("账号 / 通用后是桌面护眼与功能区设置，主题等按原顺序，反馈在最后", () => {
+  it("账号 / 通用后是桌面护眼与功能区设置，主题等按原顺序，AI 读写跟在数据后（12-04），反馈在最后", () => {
     expect(sections().map((s) => s.id)).toEqual([
-      "cloud", "general", "eye-care", "sidebar", "look", "data", "io", "update", "feedback",
+      "cloud", "general", "eye-care", "sidebar", "look", "data", "ai", "io", "update", "feedback",
     ]);
     expect(sections().map((s) => s.title)).toEqual([
-      "账号", "通用", "护眼提醒", "功能区设置", "主题", "数据", "导出与导入", "版本更新", "反馈",
+      "账号", "通用", "护眼提醒", "功能区设置", "主题", "数据", "AI 读写", "导出与导入", "版本更新", "反馈",
     ]);
   });
 

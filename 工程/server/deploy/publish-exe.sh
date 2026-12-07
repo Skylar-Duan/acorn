@@ -35,7 +35,8 @@ HOST="${ACORN_DEPLOY_HOST:-root@47.85.52.202}"
 SSH_KEY="${ACORN_SSH_KEY:-/s/AI/Claude Code/claude-home/resources/ssh/id_ed25519}"
 REMOTE_DIR="/var/www/acorn-public/windows"
 if [ "$BETA" = 1 ]; then REMOTE_DIR="$REMOTE_DIR/beta"; fi
-KEEP=3
+# 2026-12-07 用户：服务器上只留最新版，旧版一律删掉
+KEEP=1
 
 SSH=(ssh -i "$SSH_KEY" -o StrictHostKeyChecking=accept-new "$HOST")
 SCP=(scp -i "$SSH_KEY" -o StrictHostKeyChecking=accept-new)
@@ -108,8 +109,12 @@ if [ "$BETA" = 1 ]; then LEGACY_ARGS+=(--beta); fi
 echo "=== 清理老包（留最近 $KEEP 个）"
 "${SSH[@]}" bash -s <<REMOTE
 set -euo pipefail
+# 旧 Ultra 更新器用的镜像（mirror-legacy-desktop.py 每版拷一份进去、自己不清）：同样只留最新
+if [ -d /var/lib/acorn-sync/private/windows/ultra ]; then
+  ( cd /var/lib/acorn-sync/private/windows/ultra && ls -1t AcornUltra_*.exe 2>/dev/null | tail -n +$((KEEP + 1)) | while read -r old; do echo "  删掉镜像 \$old"; rm -f -- "\$old"; done )
+fi
 cd "$REMOTE_DIR"
-ls -1t *.exe 2>/dev/null | tail -n +$((KEEP + 1)) | while read -r old; do
+ls -1t *.exe 2>/dev/null | grep -v "^Acorn-latest" | tail -n +$((KEEP + 1)) | while read -r old; do
   echo "  删掉 \$old"
   rm -f -- "\$old"
 done
