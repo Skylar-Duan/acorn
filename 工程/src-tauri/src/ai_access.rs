@@ -31,7 +31,7 @@ const MAX_BODY: usize = 2 * 1024 * 1024;
 const SUPPORTED_PROTOCOLS: [&str; 2] = ["2025-06-18", "2025-03-26"];
 const FILE_NAME: &str = "ai-access.json";
 
-const INSTRUCTIONS: &str = "这是用户在「橡果」里的个人待办账本。读取随意；新建任务、改日期 / 优先级 / 项目（清单）、加子任务、追加备注可以直接做，每次调用在橡果里算一步、用户可撤销。完成、放弃、删除、改标题、新建清单必须用 acorn_propose_changes 交用户在橡果里确认，不要直接做。不要编造清单名：先用 acorn_overview 看现有清单。日期一律 YYYY-MM-DD，钟点 HH:mm。";
+const INSTRUCTIONS: &str = "这是用户在「橡果」里的个人待办账本。读取随意；新建任务、改日期 / 优先级 / 项目（清单）、加子任务、追加备注可以直接做，每次调用在橡果里算一步、用户可撤销。完成、放弃、删除、改标题、新建清单必须用 acorn_propose_changes 交用户在橡果里确认，不要直接做。不要编造清单名：先用 acorn_overview 看现有清单。日期一律 YYYY-MM-DD，钟点 HH:mm。**收尾规则**：只要你为橡果里的某件任务读了内容、动手做了事（查资料、写代码、整理、讨论出结论），结束前必须写回橡果——用 acorn_update_tasks 的 appendNote 记下做了什么、结果、还差什么；做完了就用 acorn_propose_changes 提议完成。没写回，这件事就不算处理完。";
 
 /// 本机设置：开关、密钥、端口。存在 app config 目录（跟 config.json 同一处），**不进 data.json**——
 /// 这是这台电脑的设置，不该跟着云同步到别的设备

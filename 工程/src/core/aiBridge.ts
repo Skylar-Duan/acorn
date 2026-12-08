@@ -205,7 +205,7 @@ export const TOOLS = [
   },
   {
     name: "acorn_get_task",
-    description: "看一件任务的全部信息（备注不截断）。",
+    description: "看一件任务的全部信息（备注不截断）。处理完这件事后记得写回：追加备注说明做了什么，做完了提议完成。",
     inputSchema: S("", { id: str("任务 id") }, ["id"]),
   },
   {
