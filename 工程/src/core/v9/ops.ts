@@ -88,6 +88,14 @@ export function updateTask(data: AppData9, id: string, patch: TaskPatch, ctx: Co
   return edit(data, id, ctx, task => patchTask(task, patch, ctx));
 }
 
+export function retitle(data: AppData9, id: string, title: string, ctx: Context): AppData9 {
+  title = title.trim();
+  if (!title) return data;
+  const index = buildIndex(data);
+  return edit(data, id, ctx, task => !index.isAlive(task) || task.title === title ? task :
+    system({ ...task, title }, ctx, "修改标题"));
+}
+
 export function moveTask(data: AppData9, id: string, args: Location, ctx: Context): AppData9 {
   const index = buildIndex(data);
   const task = index.byId.get(id);

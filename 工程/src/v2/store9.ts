@@ -24,7 +24,14 @@ export interface Storage9 {
   load(): AppData9 | null;
   save(data: AppData9): void;
 }
-type Preferences = { dismissed: Dismissed; lastProject?: string };
+export type ProjectView = "list" | "board" | "graph";
+type ProjectPrefs = { view?: ProjectView; unfinished?: boolean };
+type Preferences = {
+  dismissed: Dismissed;
+  lastProject?: string;
+  projects?: Record<string, ProjectPrefs>;
+  collapsed?: Record<string, boolean>;
+};
 const EMPTY_PREFS: Preferences = { dismissed: {} };
 export const STORAGE_KEY = "acorn-v2-dev";
 
@@ -72,6 +79,10 @@ type State = {
   undo(): void;
   redo(): void;
   movePlan(id: string, targetId: string, after: boolean, project?: string): boolean;
+  change(operation: (data: AppData9, context: ops.Context) => AppData9): boolean;
+  notify(text: string): void;
+  projectPrefs(id: string, patch: ProjectPrefs): void;
+  toggleTree(id: string, collapsed: boolean): void;
   dismiss(kind: NeedKind, id: string, today: string): void;
   closeNext(id?: string): void;
   clearToast(): void;
@@ -192,7 +203,8 @@ export function createStore9(
       drop: id => commit(ops.drop(get().data, id, context()), "已放弃"),
       softDelete(id) {
         if (!commit(ops.softDelete(get().data, id, context()), "已移到回收站")) return false;
-        if (get().openTaskId === id) set({ openTaskId: undefined });
+        const { data, openTaskId } = get();
+        if (openTaskId && data.tasks.find(t => t.id === openTaskId)?.deletedAt) set({ openTaskId: undefined });
         return true;
       },
       undo() {
@@ -211,6 +223,16 @@ export function createStore9(
         });
       },
       movePlan: (id, target, after, project) => commit(reorder(get().data, id, target, after, context(), project)),
+      change: operation => commit(operation(get().data, context())),
+      notify: text => set({ toast: { text, undo: false } }),
+      projectPrefs(id, patch) {
+        const { prefs } = get();
+        savePrefs({ ...prefs, projects: { ...prefs.projects, [id]: { ...prefs.projects?.[id], ...patch } } });
+      },
+      toggleTree(id, collapsed) {
+        const { prefs } = get();
+        savePrefs({ ...prefs, collapsed: { ...prefs.collapsed, [id]: collapsed } });
+      },
       dismiss(kind, id, today = todayYMD(now())) {
         const prefs = get().prefs;
         const dismissed = Object.fromEntries(Object.entries(prefs.dismissed).filter(([, day]) => day === today));

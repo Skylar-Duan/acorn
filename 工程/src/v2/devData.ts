@@ -9,6 +9,12 @@ export function demoData(now = new Date()): AppData9 {
   const at = now.toISOString();
   const today = todayYMD(now);
   const day = (offset: number) => addDays(today, offset);
+  const clock = (hour: number, minute: number, offset = 0) => {
+    const date = new Date(now);
+    date.setDate(date.getDate() + offset);
+    date.setHours(hour, minute, 0, 0);
+    return date.toISOString();
+  };
   const data = defaultData9(at, "Skylar");
   const projects: Project[] = [
     { id: "acorn", name: "16 橡果", color: "var(--p0)", order: 0, updatedAt: at },
@@ -20,7 +26,11 @@ export function demoData(now = new Date()): AppData9 {
     { id: "late", title: "确认活动场地", projectId: "company", scheduledOn: day(-1) },
     { id: "due", title: "官网法律文本复核", projectId: "company", due: day(2), planRank: 2048 },
     { id: "handoff", title: "核对布置清单", projectId: "company", after: ["done"] },
-    { id: "review", title: "周报图表待验收", projectId: "writing", scheduledOn: today, status: "review", reviewer: "me" },
+    { id: "review", title: "周报图表待验收", projectId: "writing", scheduledOn: today, status: "review",
+      owner: "ai:claude", reviewer: "me", timeline: [
+        newEntry("ai:claude", "progress", "已复核图表和正文引用。", { at: clock(10, 35) }),
+        newEntry("ai:claude", "system", "提交验收", { at: clock(10, 42) }),
+      ] },
     { id: "call", title: "客户电话", projectId: "company", scheduledOn: today, scheduledTime: "14:00", duration: 30 },
     { id: "study", title: "刑法 第 5 章 刷题", projectId: "personal98", scheduledOn: today, scheduledTime: "20:00", duration: 90 },
     { id: "design", title: "C 期设计稿", projectId: "acorn", scheduledOn: today, status: "doing", owner: "ai:claude",
@@ -28,17 +38,35 @@ export function demoData(now = new Date()): AppData9 {
     { id: "home", title: "首页文案定稿", projectId: "company", scheduledOn: today, due: day(-2), priority: 3 },
     { id: "report", title: "写周报", projectId: "writing", scheduledOn: today, sequential: true },
     { id: "report1", title: "收集素材", parentId: "report", status: "done", doneAt: new Date(now.getTime() - 30 * 3_600_000).toISOString() },
-    { id: "report2", title: "完成初稿", parentId: "report" },
+    { id: "report2", title: "完成初稿", parentId: "report", status: "review", owner: "ai:claude", reviewer: "me",
+      due: day(12), timeline: [
+        newEntry("me", "comment", "两版收益表使用同一统计区间。", { at: clock(16, 24, -1) }),
+        newEntry("ai:claude", "progress", "已对齐统计区间，补了收益表的来源。", { at: clock(10, 36),
+          steps: [{ text: "核对统计区间", done: true }, { text: "补充图表来源", done: true }, { text: "核对最终排版", done: false }] }),
+        newEntry("me", "review", "上一稿漏了一处图表来源。", { at: clock(10, 5), decision: "return" }),
+        newEntry("ai:claude", "system", "更改负责人", { at: clock(10, 38) }),
+        newEntry("ai:claude", "system", "更改验收人", { at: clock(10, 40) }),
+        newEntry("ai:claude", "system", "提交验收", { at: clock(10, 42) }),
+      ] },
     { id: "report3", title: "图表复查", parentId: "report" },
+    { id: "report4", title: "校对最终排版", parentId: "report" },
     { id: "report2a", title: "整理数据", parentId: "report2" },
     { id: "report2a1", title: "对照上期数据", parentId: "report2a" },
     { id: "patch", title: "数据底座补丁", projectId: "acorn", coProjects: ["personal98"], due: day(12), planRank: 1024,
-      timeline: [newEntry("ai:claude", "system", "调整规划顺序", { at, field: "planRank" })] },
+      timeline: [
+        newEntry("ai:claude", "system", "调整规划顺序", { at, field: "planRank" }),
+        newEntry("me", "review", "旧账本转换样本已核对。", { at: clock(9, 12, -1), decision: "pass" }),
+        newEntry("me", "review", "补上空项目转换样本。", { at: clock(9, 32, -1), decision: "pass_with_fix", fixTaskId: "patch-fix" }),
+      ] },
+    { id: "patch-fix", title: "待补：空项目转换样本", parentId: "patch" },
     { id: "climate", title: "知更鸟 气候 02 篇", projectId: "writing", planRank: 3072 },
     { id: "courses", title: "UNSW 选课确认", projectId: "personal98", planRank: 4096 },
     { id: "budget", title: "项目记账", projectId: "acorn" },
     { id: "reading", title: "整理阅读清单", projectId: "project:personal" },
-    { id: "phone", title: "手机问题修完", projectId: "acorn", scheduledOn: today },
+    { id: "prototype", title: "确认原型", projectId: "acorn", status: "done", doneAt: clock(15, 0, -3) },
+    { id: "foundation", title: "B 期数据底座", projectId: "acorn", status: "done", doneAt: clock(15, 0, -2), after: ["prototype"] },
+    { id: "phone", title: "手机问题修完", projectId: "acorn", scheduledOn: today, after: ["foundation"] },
+    { id: "layout-review", title: "检查新列表的交互", projectId: "acorn", status: "review", reviewer: "ai:claude", after: ["foundation"] },
     { id: "mobile", title: "C 期新界面", projectId: "acorn", after: ["phone"] },
     { id: "regression", title: "安卓真机回归", projectId: "acorn", after: ["phone"] },
     { id: "release", title: "2.0 发布准备", projectId: "acorn", after: ["mobile", "regression", "done"] },

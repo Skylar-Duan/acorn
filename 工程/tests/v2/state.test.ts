@@ -48,13 +48,13 @@ describe("C1 需要处理", () => {
   it("四类按优先级出现，跨类重叠只显示优先的一项", () => {
     const result = needsAction(base, today, now);
     expect(result.map(n => [n.kind, n.task.id])).toEqual([
-      ["late", "late"], ["due", "due"], ["unlocked", "handoff"], ["review", "review"],
+      ["late", "late"], ["due", "due"], ["unlocked", "handoff"], ["review", "review"], ["review", "report2"],
     ]);
     const deny = { ...base, tasks: base.tasks.map(t => {
       if (t.id === "late") return { ...t, scheduledOn: today };
       if (t.id === "due") return { ...t, due: addDays(today, RULES.dueSoonDays + 1) };
       if (t.id === "done") return { ...t, doneAt: new Date(now.getTime() - 25 * 3_600_000).toISOString() };
-      if (t.id === "review") return { ...t, reviewer: "ai:claude" };
+      if (t.id === "review" || t.id === "report2") return { ...t, reviewer: "ai:claude" };
       return t;
     }) };
     expect(needsAction(deny, today, now)).toEqual([]);

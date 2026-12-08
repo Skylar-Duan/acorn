@@ -1,17 +1,22 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import icon from "../assets/app-icon.svg";
 import { pad2, todayYMD } from "../core/dates";
 import { buildIndex } from "../core/v9/derive";
 import type { Task9 } from "../core/v9/model9";
+import { restore } from "../core/v9/ops";
+import { Detail } from "./detail/Detail";
 import { Capture } from "./pages/Capture";
 import { Plan } from "./pages/Plan";
 import { Today } from "./pages/Today";
 import { needsAction } from "./recommend";
-import { activeProjects, capture, openTasks, plan, todayLists } from "./select";
+import { ProjectPage } from "./project/ProjectPage";
+import { activeProjects, capture, plan, todayLists } from "./select";
+import { projectRoots, unfinished } from "./selectProject";
 import { useV2 } from "./store9";
 import { AddTask } from "./ui/AddTask";
 import { NextUp } from "./ui/NextUp";
 import { DatePicker } from "./ui/Picker";
+import { ProjectPicker } from "./ui/ProjectPicker";
 import { clampPosition, ProjectDot, V2Actions } from "./ui/Row";
 
 const NAV = [
@@ -37,10 +42,13 @@ export function Shell() {
   const update = useV2(s => s.updateTask);
   const drop = useV2(s => s.drop);
   const remove = useV2(s => s.softDelete);
+  const change = useV2(s => s.change);
+  const notify = useV2(s => s.notify);
   const dismissed = useV2(s => s.prefs.dismissed);
   const [, tick] = useState(0);
   const now = new Date();
-  const [menu, setMenu] = useState<{ id: string; x: number; y: number }>();
+  const main = useRef<HTMLElement>(null);
+  const [menu, setMenu] = useState<{ id: string; x: number; y: number; projects?: boolean }>();
   const [picker, setPicker] = useState<{ id: string; saved?: () => void }>();
   const today = todayYMD(now);
   const index = useMemo(() => buildIndex(data), [data]);
@@ -53,7 +61,8 @@ export function Shell() {
   const count = new Set([...lists.todo, ...lists.schedule].map(t => t.id)).size;
   const counts = { today: count, calendar: undefined, plan: planning.length, capture: notes.length };
   const activeTask = openTaskId && index.byId.get(openTaskId);
-  const liveTasks = openTasks(data, index);
+  const projectCounts = useMemo(() => new Map(projects.map(p =>
+    [p.id, projectRoots(p.id, index).filter(unfinished).length])), [projects, index]);
   const project = typeof page === "object" ? projects.find(p => p.id === page.project) : undefined;
   const picked = picker && index.byId.get(picker.id);
   const menuTask = menu && index.byId.get(menu.id);
@@ -77,8 +86,18 @@ export function Shell() {
         if (!picker) { setMenu(undefined); openAdd(today); }
       }
       const target = e.target;
-      if (!e.ctrlKey || addTask || (target instanceof HTMLElement &&
-        (target.matches("input, textarea, select") || target.isContentEditable))) return;
+      const editing = target instanceof HTMLElement &&
+        (target.matches("input, textarea, select") || target.isContentEditable);
+      if (openTaskId && !picker && !menu && !addTask && !editing && !e.ctrlKey &&
+        (e.key === "ArrowUp" || e.key === "ArrowDown")) {
+        const rows = Array.from(main.current?.querySelectorAll<HTMLElement>("[data-task]") ?? []);
+        const ids = [...new Set(rows.map(row => row.dataset.task!))];
+        const anchor = [openTaskId, ...index.ancestors(openTaskId).map(t => t.id)].find(id => ids.includes(id));
+        const next = anchor ? ids[ids.indexOf(anchor) + (e.key === "ArrowUp" ? -1 : 1)]
+          : e.key === "ArrowUp" ? ids[ids.length - 1] : ids[0];
+        if (next) { e.preventDefault(); openTask(next); }
+      }
+      if (!e.ctrlKey || addTask || editing) return;
       if (e.key.toLowerCase() === "z" || e.key.toLowerCase() === "y") {
         e.preventDefault();
         if (e.shiftKey || e.key.toLowerCase() === "y") redo();
@@ -87,7 +106,7 @@ export function Shell() {
     }
     window.addEventListener("keydown", handleKey);
     return () => window.removeEventListener("keydown", handleKey);
-  }, [addTask, changeDraft, menu, openAdd, openTask, openTaskId, picker, redo, today, undo]);
+  }, [addTask, changeDraft, index, menu, openAdd, openTask, openTaskId, picker, redo, today, undo]);
   useEffect(() => {
     if (!toast) return;
     const timer = window.setTimeout(clearToast, 5500);
@@ -122,23 +141,20 @@ export function Shell() {
           {projects.map(p => <button type="button" key={p.id} aria-current={p.id === project?.id ? "page" : undefined}
             onClick={() => navigate({ project: p.id })}>
             <ProjectDot project={p} /><span className="v2-side-name">{p.name}</span>
-            <span className="v2-nav-count">{liveTasks.filter(t => index.effectiveProject(t) === p.id).length}</span>
+            <span className="v2-nav-count">{projectCounts.get(p.id)}</span>
           </button>)}
         </nav>
         <div className="v2-foot"><span className="v2-av">{Array.from(me)[0]}</span>{me}</div>
       </aside>
-      <main className="v2-main">
+      <main className="v2-main" ref={main}>
         {page === "today" && <Today {...{ index, today, lists, needs, count }} clock={pad2(now.getHours()) + ":" + pad2(now.getMinutes())} />}
         {page === "plan" && <Plan {...{ today, index, projects }} rows={planning} />}
         {page === "capture" && <Capture {...{ today, index, projects }} rows={notes} />}
-        {(page === "calendar" || typeof page === "object") && <>
-          <header className="v2-head"><h1>{page === "calendar" ? "日历" : project?.name}</h1></header>
+        {project && <ProjectPage key={project.id} {...{ project, index, today }} />}
+        {page === "calendar" && <>
+          <header className="v2-head"><h1>日历</h1></header>
           <div className="v2-body"><p className="v2-sub">开发中</p></div>
         </>}
-        {activeTask && index.isAlive(activeTask) && <aside className="v2-detail">
-          <button type="button" aria-label="关闭" onClick={() => openTask()}>×</button>
-          <h2>{activeTask.title}</h2><p className="v2-sub">开发中</p>
-        </aside>}
         <NextUp {...{ today, index }} picking={!!picker} />
         {addTask && <AddTask {...{ index, today }} />}
         {picked && <div className="v2-layer v2-schedule-layer"
@@ -155,15 +171,28 @@ export function Shell() {
           </div>
         </div>}
       </main>
+      {activeTask && index.isAlive(activeTask) && <Detail task={activeTask} {...{ index, today }} />}
       {menu && menuTask && <div className="v2-menu-layer" onMouseDown={() => setMenu(undefined)} onContextMenu={e => {
         e.preventDefault(); setMenu(undefined);
       }}>
-        <div className="v2-menu v2-picker v2-choice" style={clampPosition(menu.x, menu.y)}
+        <div className="v2-menu" style={clampPosition(menu.x, menu.y)}
           onMouseDown={e => e.stopPropagation()}>
+          {menu.projects ? <ProjectPicker task={menuTask} close={() => setMenu(undefined)} /> :
+          <div className="v2-picker v2-choice">
           <button type="button" onClick={() => schedule(menuTask)}>安排…</button>
           <button type="button" onClick={() => { update(menuTask.id, { scheduledOn: null, scheduledTime: null }); setMenu(undefined); }}>放回规划</button>
+          <button type="button" onClick={() => {
+            if (index.parents.has(menuTask.id)) {
+              notify("子任务跟随母任务的项目");
+              setMenu(undefined);
+            } else setMenu({ ...menu, projects: true });
+          }}>移到项目…</button>
+          {menuTask.status === "done" && <button type="button" onClick={() => {
+            change((current, ctx) => restore(current, menuTask.id, ctx)); setMenu(undefined);
+          }}>恢复为待办</button>}
           <button type="button" onClick={() => { drop(menuTask.id); setMenu(undefined); }}>放弃</button>
           <button type="button" onClick={() => { remove(menuTask.id); setMenu(undefined); }}>删除</button>
+          </div>}
         </div>
       </div>}
       {toast && <div className="v2-toast" role="status">{toast.text}

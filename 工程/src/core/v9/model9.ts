@@ -77,6 +77,7 @@ export interface Project {
   icon?: string;
   order: number;
   archived?: boolean;
+  layout?: Record<string, { x: number; y: number }>;
   updatedAt: string;
   workspace?: { folder?: string; ai?: string[] | "all" };
   legacy?: Record<string, unknown>;

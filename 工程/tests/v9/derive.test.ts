@@ -53,9 +53,9 @@ describe("任务派生", () => {
     const done = task("done", { parentId: "p", status: "done", order: 0, priority: 3 });
     const drop = task("drop", { parentId: "p", status: "dropped", order: 3 });
     const ix = buildIndex({ tasks: [p, a, b, done, drop] });
-    expect(ix.canAddAfter("a", "a")).toEqual({ ok: false, reason: "不能以自己为前置" });
+    expect(ix.canAddAfter("a", "a")).toEqual({ ok: false, reason: "不能把任务设为自己的前置任务" });
     expect(ix.canAddAfter("p", "b")).toMatchObject({ ok: false, reason: expect.stringContaining("母任务") });
-    expect(ix.canAddAfter("a", "b")).toEqual({ ok: false, reason: "这样会互相等" });
+    expect(ix.canAddAfter("a", "b")).toEqual({ ok: false, reason: "会形成循环依赖" });
     expect(ix.canMove("p", "b").ok).toBe(false);
     expect(ix.progress("p")).toEqual({ done: 1, total: 3 });
     expect(ix.sortSiblings([done, b, a, drop])).toEqual([a, done, b, drop]);

@@ -143,16 +143,16 @@ export function buildIndex(data: Pick<AppData9, "tasks">) {
   const state = (task: Task9) => blockers(task).length ? "waiting" as const : task.status;
 
   function canAddAfter(task: string, prereq: string): Validation {
-    if (task === prereq) return reject("不能以自己为前置");
+    if (task === prereq) return reject("不能把任务设为自己的前置任务");
     if (!byId.has(task) || !byId.has(prereq)) return reject("找不到任务");
     if (ancestors(task).some(p => p.id === prereq) || ancestors(prereq).some(p => p.id === task)) {
-      return reject("母任务和子任务之间用不着前置关系");
+      return reject("母任务与子任务之间不能设置前置任务");
     }
     const seen = new Set<string>();
     const pending = [prereq];
     while (pending.length) {
       const id = pending.pop()!;
-      if (id === task) return reject("这样会互相等");
+      if (id === task) return reject("会形成循环依赖");
       if (seen.has(id)) continue;
       seen.add(id);
       const node = byId.get(id);
@@ -167,7 +167,7 @@ export function buildIndex(data: Pick<AppData9, "tasks">) {
   }
   function canMove(task: string, parent?: string): Validation {
     if (parent === task || (parent && ancestors(parent).some(p => p.id === task))) {
-      return reject("不能移到自己或自己的子任务下面");
+      return reject("不能移到自己或自己的子任务下");
     }
     return ok;
   }

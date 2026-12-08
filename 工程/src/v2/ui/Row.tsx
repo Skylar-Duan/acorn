@@ -20,20 +20,22 @@ export function ProjectDot({ project }: { project: Project }) {
   return <i className="v2-pd" style={{ background: color }} />;
 }
 
-export function Row({ task, index, today, time, actions, drag }: {
+export function Row({ task, index, today, time, actions, drag, prefix, compact, card, style }: {
   task: Task9; index: TaskIndex; today: string; time?: string; actions?: ReactNode;
+  prefix?: ReactNode; compact?: boolean; card?: boolean; style?: CSSProperties;
   drag?: {
     onDragStart(event: DragEvent): void;
     onDragEnd(): void;
     onDragOver(event: DragEvent): void;
     onDrop(event: DragEvent): void;
-    marker?: "before" | "after";
+    marker?: "before" | "after" | "inside";
   };
 }) {
   const { contextMenu } = useActions();
   const data = useV2(s => s.data);
   const complete = useV2(s => s.complete);
   const open = useV2(s => s.openTask);
+  const active = useV2(s => s.openTaskId === task.id);
   const project = data.projects.find(p => p.id === index.effectiveProject(task));
   const coProjects = index.effectiveCoProjects(task).flatMap(id => {
     const name = data.projects.find(p => p.id === id)?.name;
@@ -49,13 +51,15 @@ export function Row({ task, index, today, time, actions, drag }: {
   const finished = steps?.filter(step => step.done).length ?? 0;
   const aiName = data.people.find(p => p.id === ai?.by)?.name ?? ai?.by.slice(3);
   const overdue = !!task.due && task.due < today && state !== "done";
-  return <div className={`v2-row v2-${state}${drag?.marker ? " v2-drop-" + drag.marker : ""}`}
-    data-task={task.id} onClick={() => open(task.id)}
+  return <div className={`v2-row v2-${state}${drag?.marker ? " v2-drop-" + drag.marker : ""}${card ? " v2-board-card" : ""}${active ? " v2-selected" : ""}`}
+    style={style} data-task={task.id} onClick={() => open(task.id)}
+    draggable={card && !!drag} onDragStart={card ? drag?.onDragStart : undefined} onDragEnd={card ? drag?.onDragEnd : undefined}
     onContextMenu={event => { event.preventDefault(); contextMenu(task, event.clientX, event.clientY); }}
     onDragOver={drag?.onDragOver} onDrop={drag?.onDrop}>
-    {drag && <span aria-hidden="true" className="v2-grip" draggable
+    {drag && !card && <span aria-hidden="true" className="v2-grip" draggable
       onDragStart={drag.onDragStart} onDragEnd={drag.onDragEnd}>⋮⋮</span>}
     {time && <span className="v2-tm">{time}</span>}
+    {prefix}
     <Check title={task.title} state={overdue && state === "todo" ? "hi" : state}
       progress={steps?.length ? finished / steps.length : undefined} onClick={() => complete(task.id)} />
     <button type="button" className="v2-tt" title={task.title}
@@ -67,15 +71,15 @@ export function Row({ task, index, today, time, actions, drag }: {
           contextMenu(task, rect.left, rect.bottom);
         }
       }}>
-      {task.title}{progress.total > 0 && <small>子任务 {progress.done}/{progress.total}</small>}
+      {task.title}{!compact && progress.total > 0 && <small>子任务 {progress.done}/{progress.total}</small>}
     </button>
     {actions ? <div className="v2-row-actions" onClick={event => event.stopPropagation()}>{actions}</div> :
       <div className="v2-props">
-        {task.due && <span className={`v2-bd ${overdue ? "v2-red" : ""}`}>截止 {dayLabel(task.due)}</span>}
+        {!compact && <>{task.due && <span className={`v2-bd ${overdue ? "v2-red" : ""}`}>截止 {dayLabel(task.due)}</span>}
         {blockers.length > 0 && <span className="v2-bd">等待中 · 前置任务 {prerequisites.size - blockers.length}/{prerequisites.size}</span>}
         {ai && <span className="v2-bd v2-ai">{aiName}{steps?.length ? ` · ${finished}/${steps.length}` : ""}</span>}
         {project && <span className="v2-project-tag"><ProjectDot project={project} />{project.name}</span>}
-        {coProjects.length > 0 && <span className="v2-bd v2-co" title={coProjects.join("、")}>协办方 {coProjects.join("、")}</span>}
+        {coProjects.length > 0 && <span className="v2-bd v2-co" title={coProjects.join("、")}>协办方 {coProjects.join("、")}</span>}</>}
       </div>}
   </div>;
 }

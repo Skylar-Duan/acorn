@@ -5,12 +5,14 @@ import type { Project, Task9 } from "../../core/v9/model9";
 import { latestRankEdit, openTasks } from "../select";
 import { useV2 } from "../store9";
 import { dayLabel, monthDay, weekday } from "../ui/Picker";
-import { ProjectDot, Row } from "../ui/Row";
+import { ProjectDot, Row, useActions } from "../ui/Row";
 
 export function Plan({ rows, today, index, projects }: { rows: Task9[]; today: string; index: TaskIndex; projects: Project[] }) {
   const data = useV2(s => s.data);
   const update = useV2(s => s.updateTask);
   const move = useV2(s => s.movePlan);
+  const open = useV2(s => s.openTask);
+  const { contextMenu } = useActions();
   const [grouped, setGrouped] = useState(false);
   const [weekOpen, setWeekOpen] = useState(false);
   const [dragId, setDragId] = useState<string>();
@@ -104,7 +106,10 @@ export function Plan({ rows, today, index, projects }: { rows: Task9[]; today: s
             }}>
             <div className="v2-dh"><b>{i === 0 ? "今天" : weekday(day) + " " + dayLabel(day)}</b>
               <span>{items.length || ""}</span></div>
-            {items.slice(0, 3).map(t => <div key={t.id} className="v2-it">{t.title} {t.scheduledTime}</div>)}
+            {items.slice(0, 3).map(t => <button type="button" key={t.id} className="v2-it v2-upcoming-task"
+              data-task={t.id} onClick={() => open(t.id)} onContextMenu={e => {
+                e.preventDefault(); contextMenu(t, e.clientX, e.clientY);
+              }}>{t.title} {t.scheduledTime}</button>)}
             {items.length > 3 && <div className="v2-it v2-sub">+{items.length - 3}</div>}
           </div>;
         })}
