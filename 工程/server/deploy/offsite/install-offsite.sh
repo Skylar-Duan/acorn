@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
 # 装橡果库的异地备份：cdpandas-prod（阿里云）每 7 天推一份到 11 的 preferred-web-01（腾讯云新加坡）。
-# 本机要同时有两台的登录钥匙（~/.ssh/id_ed25519、~/.ssh/preferred_web_01）。重复跑无害。
+# 本机要同时有两台的登录钥匙（~/.ssh/id_ed25519、S 盤資產中樞 preferred_web_01）。重复跑无害。
 #
 #   prod 侧：/etc/acorn-sync/offsite/{id_ed25519,known_hosts}（acorn 700，私钥服务器上生成、不出机）
 #            /usr/local/sbin/acorn-offsite.sh + acorn-offsite.{service,timer}
@@ -20,8 +20,8 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 P_SSH=(ssh -i "$HOME/.ssh/id_ed25519" -o BatchMode=yes -o StrictHostKeyChecking=yes -o LogLevel=ERROR "$PROD")
 P_SCP=(scp -q -i "$HOME/.ssh/id_ed25519" -o BatchMode=yes -o StrictHostKeyChecking=yes -o LogLevel=ERROR)
-F_SSH=(ssh -i "$HOME/.ssh/preferred_web_01" -o BatchMode=yes -o StrictHostKeyChecking=yes -o LogLevel=ERROR "$PF")
-F_SCP=(scp -q -i "$HOME/.ssh/preferred_web_01" -o BatchMode=yes -o StrictHostKeyChecking=yes -o LogLevel=ERROR)
+F_SSH=(ssh -i "S:/AI/Claude Code/claude-home/resources/ssh/preferred_web_01" -o BatchMode=yes -o StrictHostKeyChecking=yes -o LogLevel=ERROR "$PF")
+F_SCP=(scp -q -i "S:/AI/Claude Code/claude-home/resources/ssh/preferred_web_01" -o BatchMode=yes -o StrictHostKeyChecking=yes -o LogLevel=ERROR)
 
 echo "=== 1. prod：生成（或沿用）推送钥匙"
 PUB="$("${P_SSH[@]}" bash -s <<'REMOTE'
