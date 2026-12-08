@@ -9,7 +9,7 @@ export type Context = { now: string; by: string };
 type Location = { parentId?: string | null; projectId?: string | null; beforeId?: string };
 export const editableFields = [
   "title", "scheduledOn", "scheduledTime", "duration", "due", "reminder", "priority", "repeat",
-  "requester", "owner", "reviewer", "section", "sequential", "images",
+  "requester", "owner", "reviewer", "section", "sequential", "images", "planRank", "coProjects",
 ] as const;
 export type TaskPatch = { [K in typeof editableFields[number]]?: Task9[K] | null };
 type NewTask = TaskPatch & Location & { title: string; afterId?: string; kind?: Task9["kind"] };
@@ -33,11 +33,19 @@ function withGraves(data: AppData9, ids: string[], now: string): AppData9 {
 }
 const sameValue = (a: unknown, b: unknown) => a === b || JSON.stringify(a) === JSON.stringify(b);
 
+function coProjectsFor(ids: string[] | null | undefined, project: string | undefined, nested: boolean) {
+  const others = nested ? [] : [...new Set(ids ?? [])].filter(id => id !== project);
+  return others.length ? others : null;
+}
+
 function patchTask(task: Task9, patch: TaskPatch, ctx: Context): Task9 {
   const next = { ...task };
   let changed = false;
   for (const key of editableFields) {
-    const value = patch[key];
+    const value = key === "coProjects" && patch.coProjects !== undefined
+      ? coProjectsFor(patch.coProjects, task.projectId, !!task.parentId)
+      : patch[key];
+    if (key === "planRank" && typeof value === "number" && !Number.isFinite(value)) continue;
     if (value === undefined || sameValue(value ?? undefined, task[key])) continue;
     changed = true;
     if (value === null) {
@@ -53,6 +61,9 @@ function patchTask(task: Task9, patch: TaskPatch, ctx: Context): Task9 {
   let result = next;
   if (next.owner !== task.owner) result = system(result, ctx, "更改负责人");
   if (next.reviewer !== task.reviewer) result = system(result, ctx, "更改验收人");
+  if (next.planRank !== task.planRank) result = append(result, newEntry(ctx.by, "system", "调整规划顺序", {
+    at: ctx.now, field: "planRank",
+  }));
   return result;
 }
 
@@ -101,6 +112,9 @@ export function moveTask(data: AppData9, id: string, args: Location, ctx: Contex
   delete next.projectId;
   if (parent) next.parentId = parent;
   else if (project) next.projectId = project;
+  const coProjects = coProjectsFor(task.coProjects, project, !!parent);
+  if (coProjects) next.coProjects = coProjects;
+  else delete next.coProjects;
   group.splice(before, 0, project === oldProject ? next : system(next, ctx, "移动项目"));
   const orders = new Map<string, Task9>();
   const renumber = (siblings: Task9[]) => siblings.forEach((t, order) => {
@@ -282,9 +296,26 @@ export function deleteProject(data: AppData9, id: string, ctx: Context): AppData
   if (!data.projects.some(p => p.id === id)) return data;
   const index = buildIndex(data);
   const tasks = data.tasks.map(t => {
-    if (index.parents.has(t.id) || t.projectId !== id) return t;
-    const { projectId: _, ...rest } = t;
-    return system({ ...rest, updatedAt: ctx.now }, ctx, "移回收件箱");
+    const losesProject = !index.parents.has(t.id) && t.projectId === id;
+    const losesCoProject = t.coProjects?.includes(id);
+    if (!losesProject && !losesCoProject) return t;
+    const next = { ...t, updatedAt: ctx.now };
+    if (losesCoProject) {
+      const remaining = t.coProjects!.filter(project => project !== id);
+      if (remaining.length) next.coProjects = remaining;
+      else delete next.coProjects;
+    }
+    if (!losesProject) return next;
+    delete next.projectId;
+    // 负责方项目没了：有协办方就让第一个协办方接手，免得留下没有负责方的协办
+    const heir = next.coProjects?.[0];
+    if (heir) {
+      next.projectId = heir;
+      const rest = next.coProjects!.slice(1);
+      if (rest.length) next.coProjects = rest; else delete next.coProjects;
+      return system(next, ctx, "负责方改为协办方");
+    }
+    return system(next, ctx, "移回随手记");
   });
   return withGraves({ ...data, tasks, projects: data.projects.filter(p => p.id !== id) }, [id], ctx.now);
 }

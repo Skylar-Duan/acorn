@@ -15,6 +15,8 @@ export interface Task9 {
   updatedAt: string;
   parentId?: string;
   projectId?: string;
+  coProjects?: string[];
+  planRank?: number;
   section?: string;
   scheduledOn?: string;
   scheduledTime?: string;
@@ -105,9 +107,23 @@ export function builtinPeople(at: string, meName = "我"): Person[] {
 
 export function defaultData9(at = new Date().toISOString(), meName = "我"): AppData9 {
   return {
-    version: DATA_VERSION_9, projects: [], people: builtinPeople(at, meName),
+    version: DATA_VERSION_9, projects: withPersonalProject([], at), people: builtinPeople(at, meName),
     tasks: [], sessions: [], settings: defaultSettings(), graveyard: [],
   };
+}
+
+export const PERSONAL_PROJECT_ID = "project:personal";
+
+export function withPersonalProject(projects: Project[], at: string): Project[] {
+  const personal = projects.find(p => p.id === PERSONAL_PROJECT_ID);
+  const others = projects.filter(p => p.id !== PERSONAL_PROJECT_ID);
+  const last = Math.max(-1, ...others.map(p => p.order));
+  if (personal && personal.order > last) return projects;
+  if (personal) return projects.map(p => p === personal ? { ...p, order: last + 1 } : p);
+  return [...others, {
+    id: PERSONAL_PROJECT_ID, name: "个人", color: "#9A9A96", updatedAt: at,
+    order: last + 1,
+  }];
 }
 
 function defined<T extends object>(fields: T): Partial<T> {

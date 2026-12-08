@@ -15,7 +15,8 @@ describe.skipIf(!exists)("真实账本对账", () => {
     const source = load();
     const run = migrate8to9(source, opts);
     const { data, report } = run;
-    expect(report.counts).toMatchObject({ v8Tasks: 86, v8Subtasks: 516, v9Tasks: 595 });
+    const dissolved = report.projects.filter(p => p.dissolvedTaskId).length;
+    expect(report.counts).toMatchObject({ v8Tasks: 86, v8Subtasks: 516, v9Tasks: 602 - dissolved });
     // 有效删除 = 13 条自己进回收站 + 1 条母任务在回收站、自己没单独删的子任务（v9 按同一 deletedAt 级联）
     expect(report.before).toEqual({ done: 248, dropped: 8, deleted: 14, habits: 2, images: 22, chars: 20171 });
     const inherited = data.tasks.filter(t => t.legacy?.v8DeletedWithParent);
@@ -25,12 +26,15 @@ describe.skipIf(!exists)("真实账本对账", () => {
     expect(new TextEncoder().encode(JSON.stringify(data)).byteLength).toBeLessThan(5 * 1024 * 1024);
     expect(JSON.stringify(run)).toBe(JSON.stringify(migrate8to9(source, opts)));
   });
-  it("8 件母任务归入 7 个项目，19 条活跃记录和 1 条回收站记录切分", () => {
-    const { data, report } = migrate8to9(load(), opts);
+  it("符合条件的编号母任务归入项目，19 条活跃记录和 1 条回收站记录切分", () => {
+    const source = load();
+    const { data, report } = migrate8to9(source, opts);
     const projects = report.projects.filter(p => p.code);
-    expect(projects.map(p => p.code)).toEqual(["00", "02", "10", "11", "12", "16", "98"]);
-    expect(projects.flatMap(p => p.fromTaskIds)).toHaveLength(8);
-    expect(projects.find(p => p.code === "11")?.fromTaskIds).toHaveLength(2);
+    const numbered = source.tasks.filter(t => !t.deletedAt && /^\d{2}(?:\s+.+)?$/.test(t.title));
+    const eligible = numbered.filter(t => t.subtasks.some(s => !s.done && !s.droppedAt && !s.deletedAt));
+    expect(projects.map(p => p.code)).toEqual([...new Set(eligible.map(t => t.title.slice(0, 2)))].sort());
+    expect(projects.flatMap(p => p.fromTaskIds).sort()).toEqual(eligible.map(t => t.id).sort());
+    for (const task of numbered.filter(t => !eligible.includes(t))) expect(data.tasks.some(t => t.id === task.id)).toBe(true);
     const split = new Map(report.splits.map(s => [s.taskId, s]));
     const recycled = data.tasks.filter(t => t.deletedAt && split.has(t.id));
     expect(recycled.map(t => t.id)).toEqual(["mvg5bkf7-h9-ox8"]);

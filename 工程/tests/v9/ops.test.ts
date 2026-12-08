@@ -119,12 +119,12 @@ describe("v9 改动", () => {
     const base = withTasks(task("a", { projectId: p.id, owner: person.id, reviewer: person.id, requester: [person.id] }));
     const created = ops.upsertPerson(ops.upsertProject(base, p, ctx), person, ctx);
     const archived = ops.archiveProject(created, p.id, true, ctx);
-    expect(archived.projects[0].archived).toBe(true);
-    expect(ops.archiveProject(archived, p.id, false, ctx).projects[0]).not.toHaveProperty("archived");
+    expect(archived.projects.find(project => project.id === p.id)?.archived).toBe(true);
+    expect(ops.archiveProject(archived, p.id, false, ctx).projects.find(project => project.id === p.id)).not.toHaveProperty("archived");
     expect(ops.deletePerson(archived, "me", ctx)).toBe(archived);
     const deleted = ops.deletePerson(ops.deleteProject(archived, p.id, ctx), person.id, ctx);
     expect(deleted.graveyard.map(g => g.id)).toEqual([p.id, person.id]);
     for (const key of ["projectId", "owner", "reviewer", "requester"]) expect(deleted.tasks[0]).not.toHaveProperty(key);
-    expect(deleted.projects).toEqual([]);
+    expect(deleted.projects.map(project => project.id)).toEqual(["project:personal"]);
   });
 });

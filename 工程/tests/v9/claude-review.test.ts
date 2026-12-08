@@ -45,13 +45,16 @@ describe("Claude 核查补充", () => {
     expect(report.before).toEqual(report.after);
   });
 
-  it("同编号母任务全部完成 → 项目归档；有未完成的不归档", () => {
-    const done = newTask({ id: "x", title: "12 弘齐网站", done: true, doneAt: T0, createdAt: T0, updatedAt: T0, subtasks: [sub("x1", "一步", { done: true })] });
+  it("没有未完成子任务保留母任务；有未完成子任务的完结项目归档", () => {
+    const done = newTask({ id: "x", title: "12 弘齐网站", done: true, doneAt: T0, createdAt: T0, updatedAt: T0, subtasks: [sub("x1", "一步")] });
     const open = newTask({ id: "y", title: "16 橡果开发", createdAt: T0, updatedAt: T0, subtasks: [sub("y1", "下一步")] });
-    const { data } = migrate8to9(v8([done, open]), opts);
+    const empty = newTask({ id: "z", title: "98", createdAt: T0, updatedAt: T0, subtasks: [sub("z1", "一步", { done: true })] });
+    const { data } = migrate8to9(v8([done, open, empty]), opts);
     expect(data.projects.find(p => p.code === "12")?.archived).toBe(true);
     expect(data.projects.find(p => p.code === "16")?.archived).toBeUndefined();
     expect(data.tasks.find(t => t.id === "y1")?.projectId).toBe(data.projects.find(p => p.code === "16")?.id);
+    expect(data.projects.find(p => p.code === "98")).toBeUndefined();
+    expect(data.tasks.find(t => t.id === "z1")?.parentId).toBe("z");
   });
 
   it("子任务上的未知字段进 legacy，一个不丢", () => {

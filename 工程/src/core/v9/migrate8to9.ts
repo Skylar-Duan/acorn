@@ -1,7 +1,9 @@
 import { LIST_COLORS, defaultSettings, migrate } from "../model.ts";
 import type { AppData, Subtask, Task } from "../model.ts";
+import { addDays, diffDays, isPlausibleYMD, todayYMD } from "../dates.ts";
+import { firstOccurrence } from "../recur.ts";
 import { buildIndex } from "./derive.ts";
-import { builtinPeople, DATA_VERSION_9 } from "./model9.ts";
+import { builtinPeople, DATA_VERSION_9, withPersonalProject } from "./model9.ts";
 import type { AppData9, Entry, Person, Project, Task9 } from "./model9.ts";
 
 export type MigrationOptions = { now: string; projectize: "numbered" | string[]; meName?: string };
@@ -14,7 +16,8 @@ export interface MigrationReport {
   projects: ProjectRow[];
   people: { id: string; name: string; fromWho: string[] }[];
   splits: { taskId: string; before: string; title: string; entries: string[] }[];
-  datesCleared: { count: number; repeating: { id: string; title: string }[] };
+  datesCleared: { count: number };
+  datesKept: { repeating: { id: string; title: string; scheduledOn: string }[] };
   warnings: string[];
 }
 const emptyTotals = (): Totals => ({ done: 0, dropped: 0, deleted: 0, habits: 0, images: 0, chars: 0 });
@@ -58,7 +61,7 @@ function emptyReport(v9Tasks = 0): MigrationReport {
   return {
     counts: { v8Tasks: 0, v8Subtasks: 0, v9Tasks, ...emptyTotals() },
     before: emptyTotals(), after: emptyTotals(), projects: [], people: [], splits: [],
-    datesCleared: { count: 0, repeating: [] }, warnings: [],
+    datesCleared: { count: 0 }, datesKept: { repeating: [] }, warnings: [],
   };
 }
 
@@ -105,7 +108,7 @@ function groupProjects(v8: AppData, opts: MigrationOptions, report: MigrationRep
   const groups = new Map<string, { task: Task; name: string }[]>();
   for (const task of v8.tasks) {
     const match = /^(\d{2})(?:\s+(.+))?$/.exec(task.title);
-    if (task.deletedAt || !match) continue;
+    if (task.deletedAt || !match || !task.subtasks.some(sub => !sub.done && !sub.droppedAt && !sub.deletedAt)) continue;
     const code = match[1];
     if (opts.projectize !== "numbered" && !opts.projectize.includes(code) && !opts.projectize.includes(task.id)) continue;
     const group = groups.get(code) ?? [];
@@ -135,7 +138,11 @@ function groupProjects(v8: AppData, opts: MigrationOptions, report: MigrationRep
     dissolved.add(task.id);
     if (task.notes) report.warnings.push("被消解的母任务有备注，已留在项目的原始记录中（" + task.id + "）。");
   }
-  return { projects, projectForTask, dissolved, used };
+  const withPersonal = withPersonalProject(projects, opts.now);
+  if (withPersonal.length > projects.length) {
+    report.projects.push({ name: "个人", fromTaskIds: [], topLevelCount: 0 });
+  }
+  return { projects: withPersonal, projectForTask, dissolved, used };
 }
 
 function peopleFrom(v8: AppData, rows: OldRow[], opts: MigrationOptions, report: MigrationReport) {
@@ -173,7 +180,11 @@ const subtaskFields = new Set([
 ]);
 
 export function migrate8to9(input: AppData | AppData9, opts: MigrationOptions): { data: AppData9; report: MigrationReport } {
-  if (input.version >= DATA_VERSION_9) return { data: input as AppData9, report: emptyReport(input.tasks.length) };
+  if (input.version >= DATA_VERSION_9) {
+    const data = input as AppData9;
+    const projects = data.version === DATA_VERSION_9 ? withPersonalProject(data.projects, opts.now) : data.projects;
+    return { data: projects === data.projects ? data : { ...data, projects }, report: emptyReport(data.tasks.length) };
+  }
   const v8 = normalize(input as AppData);
   const report = emptyReport();
   const rows = v8.tasks.flatMap(t => [t, ...t.subtasks]) as OldRow[];
@@ -181,14 +192,10 @@ export function migrate8to9(input: AppData | AppData9, opts: MigrationOptions): 
   const { people, byWho } = peopleFrom(v8, rows, opts, report);
   const seen = new Set(v8.tasks.map(t => t.id));
   const tasks: Task9[] = [];
-  const dated = (row: OldRow, id: string) => {
-    const dates = Object.fromEntries(["due", "dueTime", "reminder"].filter(field => assigned(row[field])).map(field => [field, row[field]]));
-    if (Object.keys(dates).length) {
-      report.datesCleared.count++;
-      if (row.repeat && row.kind !== "habit") report.datesCleared.repeating.push({ id, title: row.title });
-    }
-    return dates;
-  };
+  const today = todayYMD(new Date(opts.now));
+  const dated = (row: OldRow) => Object.fromEntries(
+    ["due", "dueTime", "reminder"].filter(field => assigned(row[field])).map(field => [field, row[field]]),
+  );
   const deletedWithParent = new Set<string>();
   function convert(row: OldRow, parent: Task, id: string, order: number, parentId?: string, projectId?: string): Task9 {
     const nested = row !== parent;
@@ -196,8 +203,26 @@ export function migrate8to9(input: AppData | AppData9, opts: MigrationOptions): 
     if (inheritDelete) deletedWithParent.add(row.id);
     const mapped = nested ? subtaskFields : parentFields;
     const legacy = Object.fromEntries(Object.entries(row).filter(([key]) => !mapped.has(key)));
-    const dates = dated(row, id);
+    const dates = dated(row);
+    let scheduledOn: string | undefined;
+    if (row.repeat) {
+      try {
+        if (row.repeat.kind === "monthly" && !Number.isFinite(row.repeat.day)) throw new Error("月份日期无效");
+        if (row.repeat.kind === "daily" && row.due && isPlausibleYMD(row.due)) {
+          const every = Math.max(1, row.repeat.every);
+          scheduledOn = addDays(row.due, Math.max(0, Math.ceil(diffDays(row.due, today) / every)) * every);
+        } else {
+          scheduledOn = firstOccurrence(row.repeat, today);
+        }
+        if (!scheduledOn || !isPlausibleYMD(scheduledOn)) throw new Error("无法续排日期");
+      } catch {
+        scheduledOn = undefined;
+        report.warnings.push("循环规则无法计算，已保留原值（" + id + "）。");
+      }
+      if (scheduledOn) report.datesKept.repeating.push({ id, title: row.title, scheduledOn });
+    }
     if (Object.keys(dates).length) {
+      if (!scheduledOn) report.datesCleared.count++;
       if (Object.prototype.hasOwnProperty.call(legacy, "v8")) legacy.v8 = { ...dates, original: legacy.v8 };
       else legacy.v8 = dates;
     }
@@ -227,6 +252,7 @@ export function migrate8to9(input: AppData | AppData9, opts: MigrationOptions): 
       ...(parentId ? { parentId } : {}), ...(projectId ? { projectId } : {}),
       ...(assigned(row.priority) && (row.priority !== 0 || nested) ? { priority: row.priority as Task9["priority"] } : {}),
       ...(row.repeat ? { repeat: row.repeat } : {}), ...(row.images?.length ? { images: row.images } : {}),
+      ...(scheduledOn ? { scheduledOn } : {}),
       ...(row.doneAt ? { doneAt: row.doneAt } : {}), ...(row.droppedAt ? { droppedAt: row.droppedAt } : {}),
       ...(row.deletedAt || inheritDelete ? { deletedAt: (row.deletedAt || parent.deletedAt) as string } : {}),
       ...(requester.length ? { requester } : {}),
@@ -240,7 +266,7 @@ export function migrate8to9(input: AppData | AppData9, opts: MigrationOptions): 
     const projectId = projectForTask.get(task.id) ?? task.listId ?? undefined;
     const removeParent = dissolved.has(task.id);
     if (!removeParent) tasks.push(convert(task as OldRow, task, task.id, task.order, undefined, projectId));
-    else dated(task as OldRow, task.id);
+    else if (Object.keys(dated(task as OldRow)).length) report.datesCleared.count++;
     task.subtasks.forEach((subtask, order) => {
       let id = subtask.id;
       if (seen.has(id)) {

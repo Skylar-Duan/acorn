@@ -1,0 +1,34 @@
+import { useEffect } from "react";
+import type { TaskIndex } from "../../core/v9/derive";
+import { useV2 } from "../store9";
+import { actionButton, useActions } from "./Row";
+
+export function NextUp({ today, index, picking }: { today: string; index: TaskIndex; picking: boolean }) {
+  const card = useV2(s => s.nextUp);
+  const start = useV2(s => s.start);
+  const close = useV2(s => s.closeNext);
+  const dismiss = useV2(s => s.dismiss);
+  const { schedule } = useActions();
+  useEffect(() => {
+    if (!card || picking) return;
+    const timeout = window.setTimeout(() => close(), 10_000);
+    return () => clearTimeout(timeout);
+  }, [card, close, picking]);
+  if (!card) return null;
+  const tasks = card.ids.flatMap(id => {
+    const task = index.byId.get(id);
+    return task && index.available(task) ? [task] : [];
+  });
+  if (!tasks.length) return null;
+  return <section className="v2-pop" aria-label="做完之后">
+    <h2><i className="v2-chk v2-done" />「{index.byId.get(card.doneId)?.title}」已完成</h2>
+    <p>因为它完成了，这 {tasks.length} 件现在可以开始：</p>
+    {tasks.map((task, i) => <div className="v2-row" key={task.id}>
+      <i className="v2-chk" />
+      <span className="v2-tt">{task.title}</span>
+      {actionButton("现在开始", () => { start(task.id); close(task.id); }, i === 0)}
+      {actionButton("安排…", () => schedule(task, () => close(task.id)))}
+      {actionButton("稍后", () => { dismiss("unlocked", task.id, today); close(task.id); })}
+    </div>)}
+  </section>;
+}

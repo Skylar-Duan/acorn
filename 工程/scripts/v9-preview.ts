@@ -55,7 +55,7 @@ const role = { me: "我", ai: "AI", person: "同事" };
 const people = data.people.map(p => `<li><strong>${esc(p.name)}</strong><span>${role[p.kind]}</span></li>`).join("");
 const byId = new Map(data.tasks.map(t => [t.id, t]));
 const splits = report.splits.map(s => `<article><div><h3>原标题${byId.get(s.taskId)?.deletedAt ? " · 回收站" : ""}</h3><p class="text">${esc(s.before)}</p></div><div><h3>新标题</h3><p class="text">${esc(s.title)}</p><h3>动态 · ${s.entries.length} 条</h3>${s.entries.map(e => `<p class="entry text">${esc(e)}</p>`).join("")}</div></article>`).join("");
-const repeats = report.datesCleared.repeating.map(t => `<li>${esc(t.title)}</li>`).join("");
+const repeats = report.datesKept.repeating.map(t => `<li>${esc(t.title)} · ${esc(t.scheduledOn)}</li>`).join("");
 const warning = report.warnings.map(item => `<li>${esc(item)}</li>`).join("");
 const html = `<!doctype html>
 <html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
@@ -91,7 +91,7 @@ article>div{min-width:0;background:var(--card);border:1px solid var(--line);padd
 <section id="projects"><h2>项目</h2><table><thead><tr><th>编号</th><th>项目名</th><th>来源</th><th>顶层任务</th></tr></thead><tbody>${projectRows}</tbody></table></section>
 <section id="people"><h2>人</h2><ul class="people">${people}</ul></section>
 <section id="splits"><h2>回复切分 · ${report.splits.length} 条</h2>${splits || "<p>没有符合规则的标题。</p>"}</section>
-<section id="dates"><h2>安排日期</h2><p>${report.datesCleared.count} 条记录的原日期或提醒已存入历史字段。以下 ${report.datesCleared.repeating.length} 条循环任务需要重新安排日期。</p>${repeats ? "<ul>" + repeats + "</ul>" : ""}</section>
+<section id="dates"><h2>安排日期</h2><p>${report.datesCleared.count} 条记录的原日期或提醒已存入历史字段。${report.datesKept.repeating.length} 条循环任务已接上下次日期。</p>${repeats ? "<ul>" + repeats + "</ul>" : ""}</section>
 <section id="warnings"><h2>警告</h2>${warning ? "<ul>" + warning + "</ul>" : "<p>没有转换警告。</p>"}</section></main></html>`;
 const temporary = destination + "." + randomUUID() + ".tmp";
 try {
@@ -101,7 +101,7 @@ try {
 console.log(JSON.stringify({
   before, after, counts, dissolved, separatorChars, splits: report.splits.length,
   recycledSplits: report.splits.filter(s => byId.get(s.taskId)?.deletedAt).map(s => s.taskId),
-  datesCleared: report.datesCleared.count, repeating: report.datesCleared.repeating.length,
+  datesCleared: report.datesCleared.count, repeating: report.datesKept.repeating.length,
   projects: report.projects.filter(p => p.code).map(p => p.code),
   warnings: report.warnings, v9Bytes: Buffer.byteLength(JSON.stringify(data)), preview: relative(root, destination),
 }, null, 2));

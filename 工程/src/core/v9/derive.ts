@@ -90,6 +90,11 @@ export function buildIndex(data: Pick<AppData9, "tasks">) {
     const lineage = ancestors(task.id);
     return (lineage[lineage.length - 1] ?? task).projectId;
   }
+  function effectiveCoProjects(task: Task9): string[] {
+    const lineage = ancestors(task.id);
+    const root = lineage[lineage.length - 1] ?? task;
+    return [...new Set(root.coProjects)].filter(id => id !== root.projectId);
+  }
   function effectiveScheduled(task: Task9) {
     const source = task.scheduledOn ? task : ancestors(task.id).find(parent => parent.scheduledOn);
     return source?.scheduledOn ? {
@@ -177,7 +182,7 @@ export function buildIndex(data: Pick<AppData9, "tasks">) {
 
   return {
     byId, parents, isAlive, children, childrenOf: children, allChildren, roots, ancestors, descendants,
-    effectiveProject, effectiveScheduled, effectivePriority, effectiveOwner,
+    effectiveProject, effectiveCoProjects, effectiveScheduled, effectivePriority, effectiveOwner,
     state, available, blockers, canAddAfter, canMove, progress, sortSiblings, validateTree: () => [...issues],
   };
 }

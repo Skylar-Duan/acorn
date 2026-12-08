@@ -45,7 +45,7 @@ describe("v9 合并", () => {
     };
     const graveyard = [project.id, person.id, "entry:x", "b"].map(id => ({ id, at: later, future: true }));
     const { data } = mergeData9({ ...defaultData9(at), graveyard }, remote, end);
-    expect(data.projects).toEqual([]);
+    expect(data.projects.map(p => p.id)).toEqual(["project:personal"]);
     expect(data.people.map(p => p.id)).toEqual(["me", "ai:claude", "ai:codex"]);
     expect(data.graveyard).toEqual(graveyard);
     expect(data.tasks.map(t => t.id)).toEqual(["a"]);

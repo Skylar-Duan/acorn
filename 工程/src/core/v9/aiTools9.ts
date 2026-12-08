@@ -5,6 +5,10 @@ import type { AppData9, Task9 } from "./model9.ts";
 import { addAfter, addEntry, createTask, moveTask, removeAfter, submitForReview, updateTask } from "./ops.ts";
 import type { Context, TaskPatch } from "./ops.ts";
 
+/** C 期接上 AI 读写时用的说明（对应 1.x 的 ai_access.rs INSTRUCTIONS）。
+ *  收尾规则是用户 12-08 定的：读了、做了，就必须写回才算结束。 */
+export const INSTRUCTIONS_9 = "这是用户在「橡果」里的个人待办账本。读取随意；新建任务、改日期 / 优先级 / 项目 / 前后关系、加子任务、写评论和进度可以直接做，每次调用在橡果里算一步、用户可撤销。新建任务时，在这件任务的动态里记一条来由，说明为什么建、从哪来。完成、放弃、删除、改标题、新建项目必须用 acorn_propose_changes 交用户确认。**收尾规则**：只要你为某件任务读了内容、动手做了事，结束前必须写回——用 acorn_add_comment 记下做了什么、结果、还差什么；有验收人就用 acorn_submit_for_review 提交验收，没有就提议完成。没写回，这件事就不算处理完。日期一律 YYYY-MM-DD，钟点 HH:mm。";
+
 type Args = Record<string, unknown>;
 type Change = {
   op: "complete" | "drop" | "delete" | "retitle" | "create_project";
@@ -60,9 +64,10 @@ export function runTool9(data: AppData9, tool: string, args: unknown, ctx: Conte
     const allowed = (id?: string) => {
       if (!permits(id)) invalid("这个项目没开放给 " + caller);
     };
+    const coProjectIds = (task: Task9, ix = index) => ix.effectiveCoProjects(task).filter(id => projects.has(id));
     const project = (value: unknown): string | null | undefined => {
       const ref = optionalString(value, "project");
-      if (!ref || ref === "收件箱") return ref === "收件箱" ? null : ref;
+      if (!ref || ref === "收件箱" || ref === "随手记") return ref ? null : ref;
       return (projects.get(ref) ?? data.projects.find(p => p.code === ref || p.name === ref))?.id ?? invalid("找不到已有项目");
     };
     const person = (value: unknown, field: string) => {
@@ -75,17 +80,19 @@ export function runTool9(data: AppData9, tool: string, args: unknown, ctx: Conte
       const ix = current === data ? index : buildIndex(current);
       const task = ix.byId.get(key);
       if (!task || (write && !ix.isAlive(task))) invalid("找不到任务");
-      if (write) allowed(ix.effectiveProject(task));
+      if (write && !coProjectIds(task, ix).some(permits)) allowed(ix.effectiveProject(task));
       return task;
     };
     const brief = (task: Task9, ix = index) => {
       const parentId = ix.parents.get(task.id);
       const projectId = ix.effectiveProject(task);
+      const coProjects = coProjectIds(task, ix).map(id => projects.get(id)!.name);
       const scheduledOn = ix.effectiveScheduled(task)?.scheduledOn;
       return {
         id: task.id, title: task.title, status: ix.isAlive(task) ? ix.state(task) : "deleted",
         ...(parentId ? { parentId } : {}),
         ...(projectId ? { project: projects.get(projectId)?.name ?? projectId } : {}),
+        ...(coProjects.length ? { coProjects } : {}),
         ...(scheduledOn ? { scheduledOn } : {}), ...(task.due ? { due: task.due } : {}),
         progress: ix.progress(task.id),
       };
@@ -111,6 +118,10 @@ export function runTool9(data: AppData9, tool: string, args: unknown, ctx: Conte
         if (row.priority !== null && row.priority !== 0 && row.priority !== 1 && row.priority !== 2 && row.priority !== 3) invalid("priority 需要 0 至 3");
         patch.priority = row.priority;
       }
+      if ("planRank" in row) {
+        if (row.planRank !== null && (typeof row.planRank !== "number" || !Number.isFinite(row.planRank))) invalid("planRank 需要有效数字");
+        patch.planRank = row.planRank;
+      }
       for (const key of ["owner", "reviewer"] as const) if (key in row) patch[key] = person(row[key], key);
       if ("requester" in row) {
         patch.requester = row.requester === null ? null : strings(row.requester, "requester").map(id => person(id, "requester")!);
@@ -126,11 +137,9 @@ export function runTool9(data: AppData9, tool: string, args: unknown, ctx: Conte
     const visible = (workspace: unknown) => {
       if (workspace !== undefined && typeof workspace !== "boolean" && typeof workspace !== "string") invalid("workspace 需要布尔值或文件夹路径");
       if (!workspace) return data.tasks;
-      return data.tasks.filter(t => {
-        const id = index.effectiveProject(t);
-        if (!id || !permits(id)) return false;
-        return typeof workspace !== "string" || projects.get(id)?.workspace?.folder === workspace;
-      });
+      return data.tasks.filter(t => [index.effectiveProject(t), ...coProjectIds(t)].some(id =>
+        id && permits(id) && (typeof workspace !== "string" || projects.get(id)?.workspace?.folder === workspace),
+      ));
     };
 
     switch (tool) {

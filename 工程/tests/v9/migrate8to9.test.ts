@@ -25,20 +25,25 @@ describe("v8 到 v9", () => {
     const step = data.tasks.find(t => t.id === "step")!;
     expect(step).toMatchObject({ status: "done", repeat: { kind: "workday" }, legacy: { listIds: ["work"], zzz: 1 } });
     expect(step).not.toHaveProperty("doneAt");
-    expect(report.datesCleared).toMatchObject({ count: 2, repeating: [{ id: "step" }] });
-    expect(report.warnings).toEqual([expect.stringContaining("有备注"), expect.stringContaining("id 冲突"), expect.stringContaining("第一行")]);
+    expect(step.scheduledOn).toBe("2026-12-08");
+    expect(report.datesCleared).toEqual({ count: 1 });
+    expect(report.datesKept.repeating).toMatchObject([{ id: "step", scheduledOn: "2026-12-08" }]);
+    expect(report.warnings).toEqual([expect.stringContaining("id 冲突"), expect.stringContaining("第一行")]);
   });
-  it("编号相同取未完成的名字，消解母任务，顺序及项目准确", () => {
-    const { data, report } = migrate8to9(input, opts);
-    expect(data.projects.map(p => [p.code, p.name, p.order])).toEqual([[undefined, "工作", 1], ["11", "公司任务", 2], ["98", "98", 3]]);
+  it("编号相同从有未完成子任务的母任务命名，消解母任务并保留顺序", () => {
+    const tasks = input.tasks.map(t => ["company", "done11"].includes(t.id) ?
+      { ...t, subtasks: [...t.subtasks, { ...input.tasks[0].subtasks[0], id: t.id + "-open", done: false }] } : t);
+    const { data, report } = migrate8to9({ ...input, tasks }, opts);
+    expect(data.projects.map(p => [p.code, p.name, p.order])).toEqual([[undefined, "工作", 1], ["11", "公司任务", 2], [undefined, "个人", 3]]);
     const project = data.projects[1];
     expect(project).toMatchObject({ color: "moss", legacy: { listId: "work", task: { id: "company", notes: "消解后的备注", who: ["Skylar", "Claude"] } } });
     expect(data.tasks.find(t => t.id === "company")).toBeUndefined();
     expect(data.tasks.find(t => t.id === "done11")).toMatchObject({ projectId: project.id, status: "done" });
     expect(data.tasks.find(t => t.id === "step")).toMatchObject({ projectId: project.id, order: 0 });
     expect(data.tasks.find(t => t.id === "step")).not.toHaveProperty("parentId");
-    expect(report.projects[1]).toMatchObject({ fromTaskIds: ["company", "done11"], topLevelCount: 2 });
+    expect(report.projects[1]).toMatchObject({ fromTaskIds: ["company", "done11"], topLevelCount: 3 });
     expect(migrate8to9(input, { ...opts, projectize: ["98"] }).data.projects).toHaveLength(2);
+    expect(data.tasks.find(t => t.id === "num98")).not.toHaveProperty("projectId");
   });
   it("人员映射、未知顶层字段、设置、专注、墓碑和图片状态原样保留", () => {
     const { data, report } = migrate8to9(input, opts);
@@ -46,12 +51,13 @@ describe("v8 到 v9", () => {
       { id: "me", name: "Skylar" }, { id: "ai:claude" }, { id: "ai:codex" },
       { id: "person:李哥", color: "moss", icon: "person", order: 3 },
     ]);
-    expect(data.tasks[0].requester).toEqual(["person:李哥", "ai:codex"]);
-    expect(data.tasks[0]).not.toHaveProperty("owner");
+    const step = data.tasks.find(t => t.id === "step");
+    expect(step?.requester).toEqual(["person:李哥", "ai:codex"]);
+    expect(step).not.toHaveProperty("owner");
     for (const key of ["sessions", "settings", "imageSync", "profiles", "graveyard"] as const) expect(data[key]).toEqual(input[key]);
     expect(data.futureEnvelope).toEqual(fixture.futureEnvelope);
     expect(report.before).toEqual(report.after);
-    expect(report.counts.v9Tasks).toBe(report.counts.v8Tasks + report.counts.v8Subtasks - 2);
+    expect(report.counts.v9Tasks).toBe(report.counts.v8Tasks + report.counts.v8Subtasks);
   });
   it.each(["回复", "回應", "回应", "审核", "審核", "这一轮补充", "這一輪補充", "补充", "補充"])("完整识别标记 %s 和两种冒号", mark => {
     const title = "主标题\r\n   \r\n" + mark + ":保留这行\r\n续行\r\n" + mark + "：末尾\n";
