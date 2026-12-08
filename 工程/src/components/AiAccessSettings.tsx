@@ -33,7 +33,11 @@ export default function AiAccessSettings() {
   useEffect(() => {
     refresh();
     let off: (() => void) | undefined;
-    void import("@tauri-apps/api/event").then(({ listen }) => listen("ai:client", refresh).then((u) => { off = u; }));
+    // 不在 Tauri 里（网页版、测试）时没有事件通道：只靠下面的定时刷新，不留未处理的异常
+    void import("@tauri-apps/api/event")
+      .then(({ listen }) => listen("ai:client", refresh))
+      .then((u) => { off = u; })
+      .catch(() => {});
     const t = setInterval(refresh, 30000);
     return () => { off?.(); clearInterval(t); };
   }, []);

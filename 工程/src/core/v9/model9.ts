@@ -1,0 +1,136 @@
+import { defaultSettings, newId } from "../model.ts";
+import type { FocusSession, ImageSyncState, Profile, RepeatRule, Settings, TaskImage, Tombstone } from "../model.ts";
+
+export const DATA_VERSION_9 = 9;
+export type Priority = 0 | 1 | 2 | 3;
+export type Status = "todo" | "doing" | "review" | "done" | "dropped";
+
+export interface Task9 {
+  id: string;
+  title: string;
+  kind: "task" | "habit";
+  status: Status;
+  order: number;
+  createdAt: string;
+  updatedAt: string;
+  parentId?: string;
+  projectId?: string;
+  section?: string;
+  scheduledOn?: string;
+  scheduledTime?: string;
+  duration?: number;
+  due?: string;
+  reminder?: string;
+  priority?: Priority;
+  repeat?: RepeatRule;
+  checkIns?: string[];
+  requester?: string[];
+  owner?: string;
+  reviewer?: string;
+  after?: string[];
+  sequential?: boolean;
+  timeline?: Entry[];
+  images?: TaskImage[];
+  doneAt?: string;
+  droppedAt?: string;
+  deletedAt?: string;
+  postponeCount?: number;
+  legacy?: Record<string, unknown>;
+  [unknown: string]: unknown;
+}
+
+export type EntryKind = "comment" | "progress" | "review" | "system";
+export type Decision = "pass" | "pass_with_fix" | "return";
+export interface Entry {
+  id: string;
+  at: string;
+  by: string;
+  kind: EntryKind;
+  text: string;
+  steps?: { text: string; done: boolean }[];
+  decision?: Decision;
+  fixTaskId?: string;
+  images?: TaskImage[];
+  editedAt?: string;
+  migrated?: boolean;
+  [unknown: string]: unknown;
+}
+
+export interface Person {
+  id: string;
+  name: string;
+  kind: "me" | "ai" | "person";
+  color?: string;
+  icon?: string;
+  order: number;
+  updatedAt: string;
+  [unknown: string]: unknown;
+}
+
+export interface Project {
+  id: string;
+  name: string;
+  code?: string;
+  color: string;
+  icon?: string;
+  order: number;
+  archived?: boolean;
+  updatedAt: string;
+  workspace?: { folder?: string; ai?: string[] | "all" };
+  legacy?: Record<string, unknown>;
+  [unknown: string]: unknown;
+}
+
+export interface AppData9 {
+  // 合并也接受未来格式，保留其版本号。
+  version: number;
+  projects: Project[];
+  people: Person[];
+  tasks: Task9[];
+  sessions: FocusSession[];
+  settings: Settings;
+  graveyard: Tombstone[];
+  profiles?: Record<string, Profile>;
+  imageSync?: Record<string, ImageSyncState>;
+  [unknown: string]: unknown;
+}
+
+export function builtinPeople(at: string, meName = "我"): Person[] {
+  return [
+    { id: "me", name: meName, kind: "me", order: 0, updatedAt: at },
+    { id: "ai:claude", name: "Claude", kind: "ai", order: 1, updatedAt: at },
+    { id: "ai:codex", name: "Codex", kind: "ai", order: 2, updatedAt: at },
+  ];
+}
+
+export function defaultData9(at = new Date().toISOString(), meName = "我"): AppData9 {
+  return {
+    version: DATA_VERSION_9, projects: [], people: builtinPeople(at, meName),
+    tasks: [], sessions: [], settings: defaultSettings(), graveyard: [],
+  };
+}
+
+function defined<T extends object>(fields: T): Partial<T> {
+  return Object.fromEntries(Object.entries(fields).filter(([, value]) => value !== undefined)) as Partial<T>;
+}
+
+export function newTask9(partial: Partial<Task9> & { title: string }): Task9 {
+  const at = partial.createdAt ?? new Date().toISOString();
+  return {
+    ...defined(partial), id: partial.id ?? newId(), title: partial.title,
+    kind: partial.kind ?? "task", status: partial.status ?? "todo", order: partial.order ?? 0,
+    createdAt: at, updatedAt: partial.updatedAt ?? at,
+  };
+}
+
+export function newEntry(by: string, kind: EntryKind, text: string, extra: Partial<Entry> = {}): Entry {
+  return { ...defined(extra), id: extra.id ?? newId(), at: extra.at ?? new Date().toISOString(), by, kind, text };
+}
+
+export function newProject(name: string, color: string, at = new Date().toISOString()): Project {
+  return { id: newId(), name, color, order: 0, updatedAt: at };
+}
+
+export function newPerson(name: string, kind: Person["kind"], at = new Date().toISOString()): Person {
+  return { id: newId(), name, kind, order: 0, updatedAt: at };
+}

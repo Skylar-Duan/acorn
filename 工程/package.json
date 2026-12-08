@@ -12,7 +12,8 @@
     "vite:build": "vite build",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "v9:preview": "vite-node scripts/v9-preview.ts"
   },
   "dependencies": {
     "@tauri-apps/api": "^2.11.1",

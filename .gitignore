@@ -1,6 +1,7 @@
 工程/node_modules/
 工程/dist/
 userdata/
+工程/tests/fixtures/v8-real.json
 工程/src-tauri/target/
 工程/src-tauri/gen/
 *.log

@@ -1,0 +1,159 @@
+{
+  "version": 8,
+  "lists": [
+    {
+      "id": "work",
+      "name": "工作",
+      "order": 1,
+      "color": "moss",
+      "icon": "briefcase",
+      "updatedAt": "2026-12-06T08:00:00.000Z",
+      "futureList": true
+    }
+  ],
+  "settings": {
+    "whoOrder": [
+      "李哥"
+    ],
+    "whoAppearance": {
+      "李哥": {
+        "color": "moss",
+        "icon": "person"
+      }
+    },
+    "profileName": "Skylar",
+    "extra": 42
+  },
+  "sessions": [
+    {
+      "taskId": "plain",
+      "date": "2026-12-06",
+      "minutes": 15,
+      "startedAt": "2026-12-06T08:00:00.000Z"
+    }
+  ],
+  "graveyard": [
+    {
+      "id": "grave",
+      "at": "2024-01-01T00:00:00.000Z",
+      "futureGrave": true
+    }
+  ],
+  "profiles": {
+    "profile": {
+      "name": "Skylar",
+      "avatar": "",
+      "updatedAt": "2026-12-06T08:00:00.000Z"
+    }
+  },
+  "imageSync": {
+    "pic": {
+      "updatedAt": "2026-12-06T08:00:00.000Z",
+      "sync": false
+    }
+  },
+  "futureEnvelope": {
+    "value": 7
+  },
+  "tasks": [
+    {
+      "id": "company",
+      "title": "11 公司任务",
+      "notes": "消解后的备注",
+      "listId": "work",
+      "who": [
+        "Skylar",
+        "Claude"
+      ],
+      "createdAt": "2026-12-05T08:00:00.000Z",
+      "updatedAt": "2026-12-06T08:00:00.000Z",
+      "subtasks": [
+        {
+          "id": "step",
+          "title": "原话\r\n\r\n回复：第一段\r\n审查内容\r\n回應:第二段\n",
+          "done": true,
+          "due": "2026-12-03",
+          "repeat": {
+            "kind": "workday"
+          },
+          "listIds": [
+            "work"
+          ],
+          "images": [
+            {
+              "id": "pic",
+              "name": "图",
+              "bytes": 123,
+              "width": 1,
+              "height": 1,
+              "dataUrl": "data:image/png;base64,AA=="
+            }
+          ],
+          "who": [
+            "李哥",
+            "Codex"
+          ],
+          "zzz": 1
+        }
+      ]
+    },
+    {
+      "id": "done11",
+      "title": "11 完成项",
+      "done": true,
+      "doneAt": "2026-12-06T08:00:00.000Z",
+      "createdAt": "2026-12-05T08:00:00.000Z",
+      "updatedAt": "2026-12-06T08:00:00.000Z",
+      "subtasks": []
+    },
+    {
+      "id": "num98",
+      "title": "98",
+      "createdAt": "2026-12-05T08:00:00.000Z",
+      "updatedAt": "2026-12-06T08:00:00.000Z",
+      "subtasks": []
+    },
+    {
+      "id": "plain",
+      "title": "原标题\n没有标记",
+      "notes": "原备注\n",
+      "who": [
+        "李哥"
+      ],
+      "tags": [
+        "标签"
+      ],
+      "focusMinutes": 15,
+      "postponeCount": 2,
+      "createdAt": "2026-12-05T08:00:00.000Z",
+      "updatedAt": "2026-12-06T08:00:00.000Z",
+      "priority": 2,
+      "due": "2026-12-06",
+      "dueTime": "08:00",
+      "reminder": "2026-12-06T07:30",
+      "zzz": 1,
+      "subtasks": [
+        {
+          "id": "plain",
+          "title": "回复：从第一行开始\n补充：仍不切",
+          "done": false,
+          "droppedAt": "2026-12-06T08:00:00.000Z",
+          "deletedAt": "2026-12-06T08:00:00.000Z",
+          "priority": 0
+        }
+      ]
+    },
+    {
+      "id": "habit",
+      "title": "练习",
+      "kind": "habit",
+      "checkIns": [
+        "2026-12-05",
+        "2026-12-06"
+      ],
+      "createdAt": "2026-12-05T08:00:00.000Z",
+      "updatedAt": "2026-12-06T08:00:00.000Z",
+      "subtasks": []
+    }
+  ]
+}
