@@ -1,4 +1,4 @@
-import { useState, type DragEvent } from "react";
+import { Fragment, useState, type DragEvent } from "react";
 import { addDays } from "../../core/dates";
 import type { TaskIndex } from "../../core/v9/derive";
 import type { Project, Task9 } from "../../core/v9/model9";
@@ -55,9 +55,9 @@ export function Plan({ rows, today, index, projects }: { rows: Task9[]; today: s
 
   return <>
     <header className="v2-head">
-      <h1>规划</h1><span className="v2-sub">有项目、没定日期的事 · 越靠上越先做</span>
+      <h1>规划</h1>
       <div className="v2-tools">
-        <button type="button" className="v2-mini v2-week-toggle" aria-expanded={weekOpen} onClick={() => setWeekOpen(!weekOpen)}>未来 7 天</button>
+        <button type="button" className="v2-mini v2-week-toggle" aria-expanded={weekOpen} onClick={() => setWeekOpen(!weekOpen)}>即将到来</button>
         <div className="v2-seg" aria-label="规划">
           <button type="button" aria-pressed={!grouped} onClick={() => setGrouped(false)}>全部</button>
           <button type="button" aria-pressed={grouped} onClick={() => setGrouped(true)}>按项目</button>
@@ -66,8 +66,8 @@ export function Plan({ rows, today, index, projects }: { rows: Task9[]; today: s
     </header>
     <div className="v2-body"><div className="v2-plan">
       <div className="v2-plan-list">
-        <h2 className="v2-gh">推荐顺序 <span>{rows.length}</span>
-          {latest && <small>{author} {monthDay(new Date(latest.at))} 排过 · 拖动可改</small>}
+        <h2 className="v2-gh">接下来 <span>{rows.filter(t => index.available(t)).length}</span>
+          {latest && <small>由 {author} 排序 · {monthDay(new Date(latest.at))}</small>}
         </h2>
         {grouped ? <>
           {projects.map(project => {
@@ -77,10 +77,14 @@ export function Plan({ rows, today, index, projects }: { rows: Task9[]; today: s
             </section>;
           })}
           {otherRows.map(task => renderRow(task, index.effectiveProject(task)))}
-        </> : rows.map(task => renderRow(task))}
+        </> : rows.map((task, i) => <Fragment key={task.id}>
+          {!index.available(task) && (i === 0 || index.available(rows[i - 1])) &&
+            <h2 className="v2-gh">等待中 <span>{rows.filter(t => !index.available(t)).length}</span></h2>}
+          {renderRow(task)}
+        </Fragment>)}
       </div>
       <aside className={`v2-week${weekOpen ? " v2-week-open" : ""}`}>
-        <h2>未来 7 天 <span>拖进来就是安排</span></h2>
+        <h2>即将到来</h2>
         {Array.from({ length: 7 }, (_, i) => {
           const day = addDays(today, i);
           const items = scheduled.filter(t => t.scheduledOn === day).sort((a, b) =>
@@ -99,9 +103,9 @@ export function Plan({ rows, today, index, projects }: { rows: Task9[]; today: s
               resetDrag();
             }}>
             <div className="v2-dh"><b>{i === 0 ? "今天" : weekday(day) + " " + dayLabel(day)}</b>
-              <span>{items.length ? `${items.length} 件` : "—"}</span></div>
+              <span>{items.length || ""}</span></div>
             {items.slice(0, 3).map(t => <div key={t.id} className="v2-it">{t.title} {t.scheduledTime}</div>)}
-            {items.length > 3 && <div className="v2-it v2-sub">还有 {items.length - 3} 件</div>}
+            {items.length > 3 && <div className="v2-it v2-sub">+{items.length - 3}</div>}
           </div>;
         })}
       </aside>

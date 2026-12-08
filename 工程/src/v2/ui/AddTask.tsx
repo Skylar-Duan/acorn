@@ -73,7 +73,7 @@ export function AddTask({ today, index }: { today: string; index: TaskIndex }) {
       onSubmit={e => { e.preventDefault(); save(); }}
       onKeyDown={e => {
         if (e.key === "Escape") { e.stopPropagation(); if (field) closePicker(); else change(); }
-        // 点过「会放到」后焦点落在按钮上，回车照样是保存，不是再点一次按钮
+        // 点过「添加到」后焦点落在按钮上，回车照样是保存，不是再点一次按钮
         else if (e.key === "Enter" && !field && (e.target as HTMLElement).closest(".v2-dest")) { e.preventDefault(); save(); }
       }}>
       <input className="v2-in" aria-label="添加任务" placeholder="添加任务" value={draft.title} autoFocus
@@ -85,9 +85,9 @@ export function AddTask({ today, index }: { today: string; index: TaskIndex }) {
           <span key={p.id} className="v2-project-tag"><ProjectDot project={p} />{p.name}</span>)}</>,
           false, !draft.projectId || !!parent)}
         {pick("priority", `优先级${draft.priority ? " " + PRIORITY[draft.priority] : ""}`)}
-        {pick("requester", draft.requester?.length ? "谁提的 " + data.people.find(p => p.id === draft.requester![0])?.name : "＋ 谁提的", !draft.requester?.length)}
-        {pick("after", draft.afterId ? "在…之后 " + index.byId.get(draft.afterId)?.title : "＋ 在…之后", !draft.afterId)}
-        {pick("parent", parent ? "母任务 " + parent.title : "＋ 放进母任务", !parent)}
+        {pick("requester", draft.requester?.length ? "提出人 " + data.people.find(p => p.id === draft.requester![0])?.name : "＋ 提出人", !draft.requester?.length)}
+        {pick("after", draft.afterId ? "前置任务 " + index.byId.get(draft.afterId)?.title : "＋ 前置任务", !draft.afterId)}
+        {pick("parent", parent ? "母任务 " + parent.title : "＋ 母任务", !parent)}
       </div>
       {field === "date" && <DatePicker today={today} date={draft.scheduledOn} time={draft.scheduledTime} withTime close={closePicker}
         onPick={(day, time) => { change({ scheduledOn: day, scheduledTime: time }); closePicker(); }}
@@ -107,27 +107,23 @@ export function AddTask({ today, index }: { today: string; index: TaskIndex }) {
           change({ priority: value || undefined }); closePicker();
         }}>{PRIORITY[value]}</button>)}
       </Picker>}
-      {field === "requester" && <Picker label="谁提的" close={closePicker} className="v2-choice">
+      {field === "requester" && <Picker label="提出人" close={closePicker} className="v2-choice">
         <button type="button" onClick={() => { change({ requester: undefined }); closePicker(); }}>无</button>
         {data.people.map(p => <button type="button" key={p.id} onClick={() => {
           change({ requester: [p.id] }); closePicker();
         }}>{p.name}</button>)}
       </Picker>}
-      {(field === "after" || field === "parent") && <Picker label={field === "after" ? "在…之后" : "放进母任务"}
+      {(field === "after" || field === "parent") && <Picker label={field === "after" ? "前置任务" : "母任务"}
         close={closePicker} className="v2-choice">{taskOptions(field)}</Picker>}
       <div className="v2-dest">
-        <span>会放到</span>
+        <span>添加到</span>
         <div className="v2-seg">
           {(["capture", "plan", "schedule"] as const).map(target =>
             <button type="button" key={target} aria-pressed={current === target} onClick={() => moveTo(target)}>
               {DESTINATION_LABEL[target]}{target === "schedule" && draft.scheduledOn && " · " + dayLabel(draft.scheduledOn)}
             </button>)}
         </div>
-        <button type="submit" className="v2-kb" disabled={!canSaveDraft(draft)}>回车保存</button>
-      </div>
-      <div className="v2-rule">
-        <span><b>日程</b>：填了日期</span><span><b>规划</b>：只填了项目</span>
-        <span><b>随手记</b>：什么都没填</span><span>不属于哪个项目的事放<b>「个人」</b></span>
+        <button type="submit" className="v2-kb" disabled={!canSaveDraft(draft)} title="Enter">添加任务</button>
       </div>
     </form>
   </div>;

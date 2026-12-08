@@ -15,7 +15,7 @@ export function Today({ index, today, clock, lists, needs, count }: {
   if (nowSlot < 0) nowSlot = schedule.length;
   const nowLine = <div className="v2-now" aria-label={`现在 ${clock}`} />;
   return <>
-    <header className="v2-head"><h1>今天</h1><span className="v2-sub">{dayLabel(today)} {weekday(today)} · 还有 {count} 件</span></header>
+    <header className="v2-head"><h1>今天</h1><span className="v2-sub">{dayLabel(today)} {weekday(today)}</span></header>
     <div className="v2-body"><div className="v2-col">
       {needs.length > 0 && <section className="v2-need">
         <h2 className="v2-gh">需要处理 <span>{needs.length}</span></h2>
@@ -60,20 +60,20 @@ function NeedRow({ need: { task, kind }, today, index }: { need: Need; today: st
   const dismiss = useV2(s => s.dismiss);
   const open = useV2(s => s.openTask);
   const labels = {
-    late: "安排了没做完",
-    due: task.due ? `截止 ${dayLabel(task.due)} · 还没安排` : "",
-    unlocked: "前置做完可以开始了",
+    late: task.scheduledOn ? `原定 ${dayLabel(task.scheduledOn)}` : "",
+    due: task.due ? `截止 ${dayLabel(task.due)} · 未安排` : "",
+    unlocked: "前置任务已完成",
     review: "待验收",
   };
   const todayAction = (label: string) => actionButton(label, () => update(task.id, { scheduledOn: today }), true);
   const arrange = (label: string) => actionButton(label, () => schedule(task));
   return <Row {...{ task, today, index }} actions={<>
     <span className={`v2-why${task.due && task.due < today && kind === "due" ? " v2-red" : ""}`}>{labels[kind]}</span>
-    {kind === "late" && <>{todayAction("改到今天")}{arrange("重新安排…")}
+    {kind === "late" && <>{todayAction("安排到今天")}{arrange("改期…")}
       {actionButton("放回规划", () => update(task.id, { scheduledOn: null, scheduledTime: null }))}</>}
-    {kind === "due" && <>{todayAction("排进今天")}{arrange("安排…")}</>}
-    {kind === "unlocked" && <>{actionButton("现在开始", () => start(task.id), true)}{arrange("安排…")}
+    {kind === "due" && <>{todayAction("安排到今天")}{arrange("安排…")}</>}
+    {kind === "unlocked" && <>{actionButton("开始", () => start(task.id), true)}{arrange("安排…")}
       {actionButton("稍后", () => dismiss("unlocked", task.id, today))}</>}
-    {kind === "review" && actionButton("打开", () => open(task.id), true)}
+    {kind === "review" && actionButton("查看", () => open(task.id), true)}
   </>} />;
 }

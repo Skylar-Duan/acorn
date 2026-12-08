@@ -54,7 +54,7 @@ export function DatePicker({ today, date, time, onPick, onClear, close, withTime
         onClick={() => pick(day)}>{fromYMD(day).getDate()}</button>)}
     </div>
     {(withTime || onClear) && <div className="v2-date-footer">
-      {withTime && <label>钟点 <input type="time" aria-label="钟点" value={clock}
+      {withTime && <label>时间 <input type="time" aria-label="时间" value={clock}
         onChange={e => setClock(e.target.value)} /></label>}
       {withTime && date && <button type="button" className="v2-mini" onClick={() => pick(date)}>安排</button>}
       {onClear && <button type="button" className="v2-mini" onClick={onClear}>清除日期</button>}

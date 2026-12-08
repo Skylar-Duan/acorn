@@ -91,7 +91,7 @@ describe("C1 本地账本", () => {
     const state = store9().getState;
     state().complete("mobile");
     expect(state().past).toHaveLength(0);
-    expect(state().toast?.text).toBe("还有前置没做完");
+    expect(state().toast?.text).toBe("前置任务未完成");
     state().complete("phone");
     expect(state().nextUp).toEqual({ doneId: "phone", ids: ["mobile", "regression"] });
   });

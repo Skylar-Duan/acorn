@@ -180,7 +180,7 @@ export function createStore9(
         const task = index.byId.get(id);
         if (!task || !index.isAlive(task)) return;
         if (index.state(task) === "waiting") {
-          set({ toast: { text: "还有前置没做完", undo: false } });
+          set({ toast: { text: "前置任务未完成", undo: false } });
           return;
         }
         const next = ops.complete(data, id, context());

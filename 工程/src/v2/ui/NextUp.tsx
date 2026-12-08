@@ -20,13 +20,13 @@ export function NextUp({ today, index, picking }: { today: string; index: TaskIn
     return task && index.available(task) ? [task] : [];
   });
   if (!tasks.length) return null;
-  return <section className="v2-pop" aria-label="做完之后">
-    <h2><i className="v2-chk v2-done" />「{index.byId.get(card.doneId)?.title}」已完成</h2>
-    <p>因为它完成了，这 {tasks.length} 件现在可以开始：</p>
+  return <section className="v2-pop" aria-label="后续任务">
+    <h2><i className="v2-chk v2-done" />已完成「{index.byId.get(card.doneId)?.title}」</h2>
+    <p>后续任务 · {tasks.length}</p>
     {tasks.map((task, i) => <div className="v2-row" key={task.id}>
       <i className="v2-chk" />
       <span className="v2-tt">{task.title}</span>
-      {actionButton("现在开始", () => { start(task.id); close(task.id); }, i === 0)}
+      {actionButton("开始", () => { start(task.id); close(task.id); }, i === 0)}
       {actionButton("安排…", () => schedule(task, () => close(task.id)))}
       {actionButton("稍后", () => { dismiss("unlocked", task.id, today); close(task.id); })}
     </div>)}

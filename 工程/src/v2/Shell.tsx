@@ -49,7 +49,7 @@ export function Shell() {
   const notes = useMemo(() => capture(data, index), [data, index]);
   const lists = todayLists(data, today, index);
   const needs = needsAction(data, today, now, dismissed, index);
-  // 「还有 N 件」只算今天要做的（日程 + 待办）；需要处理是建议，不该让「做完一件、数字反而变大」
+  // 今天的数字只算日程 + 待办；需要处理是建议，不该让「做完一件、数字反而变大」
   const count = new Set([...lists.todo, ...lists.schedule].map(t => t.id)).size;
   const counts = { today: count, calendar: undefined, plan: planning.length, capture: notes.length };
   const activeTask = openTaskId && index.byId.get(openTaskId);
@@ -133,11 +133,11 @@ export function Shell() {
         {page === "capture" && <Capture {...{ today, index, projects }} rows={notes} />}
         {(page === "calendar" || typeof page === "object") && <>
           <header className="v2-head"><h1>{page === "calendar" ? "日历" : project?.name}</h1></header>
-          <div className="v2-body"><p className="v2-sub">下一段做</p></div>
+          <div className="v2-body"><p className="v2-sub">开发中</p></div>
         </>}
         {activeTask && index.isAlive(activeTask) && <aside className="v2-detail">
           <button type="button" aria-label="关闭" onClick={() => openTask()}>×</button>
-          <h2>{activeTask.title}</h2><p className="v2-sub">详情下一段做</p>
+          <h2>{activeTask.title}</h2><p className="v2-sub">开发中</p>
         </aside>}
         <NextUp {...{ today, index }} picking={!!picker} />
         {addTask && <AddTask {...{ index, today }} />}

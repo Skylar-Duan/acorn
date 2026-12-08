@@ -14,11 +14,10 @@ export function Capture({ rows, today, index, projects }: {
   return <>
     <header className="v2-head"><h1>随手记</h1></header>
     <div className="v2-body"><div className="v2-col">
-      <p className="v2-capture-intro">还没想清楚的念头先放这里，想清楚了再放进项目或排上日子。</p>
       {rows.map(task => <Row key={task.id} {...{ task, today, index }} actions={<>
-        {actionButton("放进项目…", () => setChoose(choose === task.id ? undefined : task.id))}
+        {actionButton("移到项目…", () => setChoose(choose === task.id ? undefined : task.id))}
         {actionButton("安排…", () => { setChoose(undefined); schedule(task); })}
-        {choose === task.id && <Picker label="放进项目" close={() => setChoose(undefined)} className="v2-choice v2-inline-picker">
+        {choose === task.id && <Picker label="移到项目" close={() => setChoose(undefined)} className="v2-choice v2-inline-picker">
           {projects.map(p => <button type="button" key={p.id} onClick={() => {
             update(task.id, { projectId: p.id }); setChoose(undefined);
           }}><ProjectDot project={p} />{p.name}</button>)}

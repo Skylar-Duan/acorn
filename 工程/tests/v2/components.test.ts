@@ -55,7 +55,7 @@ describe("C1 交互", () => {
     expect(button("随手记").getAttribute("aria-pressed")).toBe("true");
     expect(store.getState().addTask?.projectId).toBeUndefined();
     expect(store.getState().addTask?.coProjects).toBeUndefined();
-    click("回车保存");
+    click("添加任务");
     expect(store.getState().data.tasks.slice(-1)[0]).toMatchObject({ title: "~明天 /16" });
     expect(store.getState().data.tasks.slice(-1)[0]).not.toHaveProperty("scheduledOn");
   });
@@ -67,10 +67,10 @@ describe("C1 交互", () => {
     render(h(Row, { task: mobile, index, today }), h(Row, { task: phone, index, today }));
     click("完成 " + mobile.title);
     expect(store.getState().data).toBe(data);
-    expect(store.getState().toast?.text).toBe("还有前置没做完");
+    expect(store.getState().toast?.text).toBe("前置任务未完成");
     click("完成 " + phone.title);
     render(h(NextUp, { today, index: buildIndex(store.getState().data), picking: false }));
-    expect(container.textContent).toContain("因为它完成了，这 2 件现在可以开始");
+    expect(container.textContent).toContain("后续任务 · 2");
     act(() => vi.advanceTimersByTime(10_000));
     expect(container.textContent).toBe("");
     expect(store.getState().prefs.dismissed).toEqual({});

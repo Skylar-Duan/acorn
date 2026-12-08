@@ -72,10 +72,10 @@ export function Row({ task, index, today, time, actions, drag }: {
     {actions ? <div className="v2-row-actions" onClick={event => event.stopPropagation()}>{actions}</div> :
       <div className="v2-props">
         {task.due && <span className={`v2-bd ${overdue ? "v2-red" : ""}`}>截止 {dayLabel(task.due)}</span>}
-        {blockers.length > 0 && <span className="v2-bd">等待中 · 前置 {prerequisites.size - blockers.length}/{prerequisites.size}</span>}
+        {blockers.length > 0 && <span className="v2-bd">等待中 · 前置任务 {prerequisites.size - blockers.length}/{prerequisites.size}</span>}
         {ai && <span className="v2-bd v2-ai">{aiName}{steps?.length ? ` · ${finished}/${steps.length}` : ""}</span>}
         {project && <span className="v2-project-tag"><ProjectDot project={project} />{project.name}</span>}
-        {coProjects.length > 0 && <span className="v2-bd v2-co" title={coProjects.join("、")}>协办 {coProjects.join("、")}</span>}
+        {coProjects.length > 0 && <span className="v2-bd v2-co" title={coProjects.join("、")}>协办方 {coProjects.join("、")}</span>}
       </div>}
   </div>;
 }
