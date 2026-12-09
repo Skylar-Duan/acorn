@@ -1,4 +1,8 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
+import { CalendarPage } from "./calendar/CalendarPage";
+import { BatchBar } from "./select/BatchBar";
+import { visibleTaskIds } from "./select/Selection";
+import { SearchLayer } from "./search/SearchLayer";
 import icon from "../assets/app-icon.svg";
 import { pad2, todayYMD } from "../core/dates";
 import { buildIndex } from "../core/v9/derive";
@@ -44,9 +48,14 @@ export function Shell() {
   const remove = useV2(s => s.softDelete);
   const change = useV2(s => s.change);
   const notify = useV2(s => s.notify);
+  const selection = useV2(s => s.selection);
+  const selectTasks = useV2(s => s.selectTasks);
+  const [search, setSearch] = useState(false);
+  const [batchMenu, setBatchMenu] = useState<{ x: number; y: number }>();
   const dismissed = useV2(s => s.prefs.dismissed);
   const [, tick] = useState(0);
-  const now = new Date();
+  const readClock = useV2(s => s.now);
+  const now = readClock();
   const main = useRef<HTMLElement>(null);
   const [menu, setMenu] = useState<{ id: string; x: number; y: number; projects?: boolean }>();
   const [picker, setPicker] = useState<{ id: string; saved?: () => void }>();
@@ -73,12 +82,42 @@ export function Shell() {
     return () => clearInterval(interval);
   }, []);
   useEffect(() => {
+    if (!selection.ids.length || !main.current) return;
+    const container = main.current;
+    const reconcile = () => {
+      const visible = new Set(visibleTaskIds(container));
+      const ids = selection.ids.filter(id => {
+        const task = index.byId.get(id);
+        return visible.has(id) && task && index.isAlive(task);
+      });
+      if (ids.length !== selection.ids.length) selectTasks(ids, ids.includes(selection.anchor ?? "") ? selection.anchor : undefined);
+    };
+    const observer = new MutationObserver(reconcile);
+    observer.observe(container, { childList: true, subtree: true, attributes: true, attributeFilter: ["hidden", "data-task"] });
+    reconcile();
+    return () => observer.disconnect();
+  }, [index, selection, selectTasks]);
+  useEffect(() => { setBatchMenu(undefined); }, [page]);
+  useEffect(() => {
     function handleKey(e: KeyboardEvent) {
-      if (e.defaultPrevented) return;
+      if (e.defaultPrevented || e.isComposing) return;
+      const command = e.ctrlKey || e.metaKey;
+      if (command && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        if (!addTask && !picker && !document.querySelector("[data-batch-popup]")) {
+          setMenu(undefined);
+          setBatchMenu(undefined);
+          setSearch(true);
+        }
+        return;
+      }
+      if (search) return;
       if (e.key === "Escape") {
         if (picker) setPicker(undefined);
         else if (menu) setMenu(undefined);
         else if (addTask) changeDraft();
+        else if (batchMenu) setBatchMenu(undefined);
+        else if (selection.ids.length) selectTasks([]);
         else if (openTaskId) openTask();
       }
       if (e.ctrlKey && e.key.toLowerCase() === "n") {
@@ -97,7 +136,11 @@ export function Shell() {
           : e.key === "ArrowUp" ? ids[ids.length - 1] : ids[0];
         if (next) { e.preventDefault(); openTask(next); }
       }
-      if (!e.ctrlKey || addTask || editing) return;
+      if (!command || addTask || picker || editing || document.querySelector("[data-batch-popup]")) return;
+      if (e.key.toLowerCase() === "a" && main.current) {
+        const ids = visibleTaskIds(main.current);
+        if (ids.length) { e.preventDefault(); selectTasks(ids, ids[0]); }
+      }
       if (e.key.toLowerCase() === "z" || e.key.toLowerCase() === "y") {
         e.preventDefault();
         if (e.shiftKey || e.key.toLowerCase() === "y") redo();
@@ -106,24 +149,51 @@ export function Shell() {
     }
     window.addEventListener("keydown", handleKey);
     return () => window.removeEventListener("keydown", handleKey);
-  }, [addTask, changeDraft, index, menu, openAdd, openTask, openTaskId, picker, redo, today, undo]);
+  }, [addTask, changeDraft, index, menu, openAdd, openTask, openTaskId, picker, redo, today, undo, search, batchMenu, selection, selectTasks]);
   useEffect(() => {
     if (!toast) return;
     const timer = window.setTimeout(clearToast, 5500);
     return () => clearTimeout(timer);
   }, [toast, clearToast]);
 
+  function taskClick(id: string, event: MouseEvent) {
+    const container = main.current;
+    if (!container?.contains(event.currentTarget) || !(event.ctrlKey || event.metaKey || event.shiftKey)) {
+      setBatchMenu(undefined);
+      openTask(id);
+      return;
+    }
+    const visible = visibleTaskIds(container);
+    const anchor = selection.anchor ?? id;
+    const start = visible.indexOf(anchor);
+    const end = visible.indexOf(id);
+    if (event.shiftKey && start >= 0 && end >= 0) {
+      selectTasks(visible.slice(Math.min(start, end), Math.max(start, end) + 1), anchor);
+    } else {
+      selectTasks(selection.ids.includes(id) ? selection.ids.filter(value => value !== id) : [...selection.ids, id], id);
+    }
+  }
+
   function schedule(task: Task9, saved?: () => void) {
     setMenu(undefined);
     setPicker({ id: task.id, saved });
   }
   return <V2Actions.Provider value={{
-    schedule, contextMenu: (task, x, y) => setMenu({ id: task.id, x, y }),
+    schedule, taskClick, contextMenu: (task, x, y) => {
+      if (selection.ids.includes(task.id)) { setMenu(undefined); setBatchMenu({ x, y }); }
+      else { setBatchMenu(undefined); setMenu({ id: task.id, x, y }); }
+    },
   }}>
     <div className="v2-win">
       <aside className="v2-side">
         <div className="v2-brand"><img src={icon} alt="" />橡果</div>
         <button type="button" className="v2-add" onClick={() => openAdd(today)}>＋ 添加任务</button>
+        <button type="button" className="v2-search-trigger" onClick={() => setSearch(true)}>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+            <circle cx="10.5" cy="10.5" r="5.5" /><path d="m15 15 5 5" />
+          </svg>
+          搜索 <kbd>Ctrl K</kbd>
+        </button>
         <nav className="v2-nav" aria-label="导航">
           {NAV.map(({ id, label, path }) => <button type="button" key={id} aria-current={page === id ? "page" : undefined}
             onClick={() => navigate(id)}>
@@ -151,10 +221,10 @@ export function Shell() {
         {page === "plan" && <Plan {...{ today, index, projects }} rows={planning} />}
         {page === "capture" && <Capture {...{ today, index, projects }} rows={notes} />}
         {project && <ProjectPage key={project.id} {...{ project, index, today }} />}
-        {page === "calendar" && <>
-          <header className="v2-head"><h1>日历</h1></header>
-          <div className="v2-body"><p className="v2-sub">开发中</p></div>
-        </>}
+        {page === "calendar" && <CalendarPage {...{ index, today, now, planning }}
+          modal={!!(addTask || picker || menu || search || batchMenu)} />}
+        {selection.ids.length > 0 && <BatchBar today={today} menu={batchMenu} closeMenu={() => setBatchMenu(undefined)} />}
+        {search && <SearchLayer index={index} close={() => setSearch(false)} />}
         <NextUp {...{ today, index }} picking={!!picker} />
         {addTask && <AddTask {...{ index, today }} />}
         {picked && <div className="v2-layer v2-schedule-layer"

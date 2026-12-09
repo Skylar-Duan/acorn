@@ -1,4 +1,4 @@
-import { addDays, todayYMD } from "../core/dates";
+import { addDays, todayYMD, weekStart } from "../core/dates";
 import type { AppData } from "../core/model";
 import { migrate8to9 } from "../core/v9/migrate8to9";
 import { defaultData9, newEntry, newTask9, type AppData9, type Project, type Task9 } from "../core/v9/model9";
@@ -87,7 +87,35 @@ export function demoData(now = new Date()): AppData9 {
 }
 
 export async function loadDevData(source: DevSource, now = new Date()) {
-  if (source === "demo") return demoData(now);
+  if (source === "demo") {
+    const data = demoData(now);
+    const today = todayYMD(now);
+    const monday = weekStart(today);
+    const at = now.toISOString();
+    const monthEnd = todayYMD(new Date(now.getFullYear(), now.getMonth() + 1, 0));
+    const rows: (Partial<Task9> & { title: string })[] = [
+      ...["整理项目进度", "联系展会场地", "更新资料目录"].map(title => ({ title, projectId: "acorn" })),
+      ...["产品例会", "外部沟通", "图表校核"].map((title, i) => ({
+        title, projectId: ["acorn", "company", "writing"][i], scheduledOn: today,
+        scheduledTime: ["10:45", "11:00", "11:15"][i], duration: 60,
+      })),
+      ...["检查收件", "读书笔记", "各端测试", "核对合同", "散步", "每周回顾", "整理桌面"].map((title, i) =>
+        ({ title, projectId: i % 2 ? "personal98" : "company", scheduledOn: addDays(monday, i),
+          scheduledTime: i === 6 ? "22:00" : "12:00", duration: i === 6 ? 90 : 60 })),
+      { title: "行业资讯", projectId: "writing", scheduledOn: monday, scheduledTime: "12:30",
+        duration: 45, repeat: { kind: "weekly", days: [1, 3, 5] } },
+      { title: "阅读", kind: "habit", projectId: "personal98", scheduledOn: monday,
+        repeat: { kind: "weekly", days: [1, 2, 3, 5] }, checkIns: [monday, addDays(monday, 1)] },
+      { title: "整理图表来源", projectId: "writing", timeline: [
+        newEntry("me", "comment", "周报已补充两版收益表，待核对统计区间。", { at }),
+      ] },
+      { title: "月末归档", projectId: "company", scheduledOn: monthEnd },
+      { title: "整理月初行程", projectId: "acorn", scheduledOn: addDays(monthEnd, 1), scheduledTime: "09:00" },
+    ];
+    return { ...data, tasks: [...data.tasks, ...rows.map((row, i) => newTask9({
+      id: "calendar-" + i, order: data.tasks.length + i, createdAt: at, updatedAt: at, ...row,
+    }))] };
+  }
   const { default: synthetic } = await import("../../tests/fixtures/v8-synthetic.json");
   return migrate8to9(synthetic as unknown as AppData, { now: now.toISOString(), projectize: "numbered" }).data;
 }

@@ -8,6 +8,8 @@ import * as ops from "../core/v9/ops";
 import type { DevSource } from "./devData";
 import { dismissalKey, type Dismissed, type NeedKind } from "./recommend";
 import { plan } from "./select";
+import type { CalendarView } from "./calendar/calendarModel";
+import { runBatch, type BatchAction } from "./select/Selection";
 
 export type Page = "today" | "calendar" | "plan" | "capture" | { project: string };
 export type AddTaskDraft = Parameters<typeof ops.createTask>[1];
@@ -26,7 +28,9 @@ export interface Storage9 {
 }
 export type ProjectView = "list" | "board" | "graph";
 type ProjectPrefs = { view?: ProjectView; unfinished?: boolean };
+type CalendarPrefs = { view?: CalendarView; collapsed?: boolean };
 type Preferences = {
+  calendar?: CalendarPrefs;
   dismissed: Dismissed;
   lastProject?: string;
   projects?: Record<string, ProjectPrefs>;
@@ -58,6 +62,7 @@ export function devStorage(storage: Storage, source: DevSource, reset = false) {
 type TaskUpdate = ops.TaskPatch & { projectId?: string | null };
 type State = {
   data: AppData9;
+  now(): Date;
   view: { page: Page };
   openTaskId?: string;
   addTask?: AddTaskDraft;
@@ -68,7 +73,11 @@ type State = {
   prefs: Preferences;
   navigate(page: Page): void;
   openTask(id?: string): void;
-  openAdd(today: string): void;
+  openAdd(today: string, prefill?: Pick<AddTaskDraft, "scheduledOn" | "scheduledTime" | "duration">): void;
+  calendarPrefs(patch: CalendarPrefs): void;
+  selection: { ids: string[]; anchor?: string };
+  selectTasks(ids: string[], anchor?: string): void;
+  batch(action: BatchAction): void;
   changeDraft(patch?: Partial<AddTaskDraft>): void;
   createTask(): boolean;
   updateTask(id: string, patch: TaskUpdate): boolean;
@@ -152,9 +161,24 @@ export function createStore9(
     };
     return {
       data: storage.load() ?? initial, view: { page: "today" }, past: [], future: [], prefs: storage.loadPrefs?.() ?? EMPTY_PREFS,
-      navigate: page => set({ view: { page }, openTaskId: undefined }),
-      openTask: openTaskId => set({ openTaskId }),
-      openAdd(today) {
+      now,
+      selection: { ids: [] },
+      navigate: page => set({ view: { page }, openTaskId: undefined, selection: { ids: [] } }),
+      openTask: openTaskId => set({ openTaskId, selection: { ids: [], anchor: openTaskId } }),
+      selectTasks: (ids, anchor) => set({ selection: { ids, anchor }, ...(ids.length ? { openTaskId: undefined } : {}) }),
+      batch(action) {
+        const { data, selection } = get();
+        if (!selection.ids.length) return;
+        const { next, message } = runBatch(data, selection.ids, action, context());
+        if (next !== data && !commit(next, message)) return;
+        if (next === data && message) set({ toast: { text: message, undo: false } });
+        set({ selection: { ids: [] }, nextUp: undefined });
+      },
+      calendarPrefs(patch) {
+        const { prefs } = get();
+        savePrefs({ ...prefs, calendar: { ...prefs.calendar, ...patch } });
+      },
+      openAdd(today, prefill) {
         if (get().addTask) return;
         const { view, data, prefs } = get();
         const page = view.page;
@@ -163,6 +187,7 @@ export function createStore9(
           title: "",
           ...(projectId && data.projects.some(p => p.id === projectId && !p.archived) ? { projectId } : {}),
           ...(page === "today" ? { scheduledOn: today } : {}),
+          ...prefill,
         } });
       },
       changeDraft: patch => set(state => ({ addTask: patch && state.addTask ? { ...state.addTask, ...patch } : undefined })),

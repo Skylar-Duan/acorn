@@ -3,6 +3,7 @@ import { loadDevData } from "./devData";
 import { Shell } from "./Shell";
 import { createStore9, devStorage, V2Store } from "./store9";
 import "./v2.css";
+import "./c3.css";
 
 async function mount() {
   const query = new URLSearchParams(window.location.search);

@@ -107,7 +107,7 @@ export function Plan({ rows, today, index, projects }: { rows: Task9[]; today: s
             <div className="v2-dh"><b>{i === 0 ? "今天" : weekday(day) + " " + dayLabel(day)}</b>
               <span>{items.length || ""}</span></div>
             {items.slice(0, 3).map(t => <button type="button" key={t.id} className="v2-it v2-upcoming-task"
-              data-task={t.id} onClick={() => open(t.id)} onContextMenu={e => {
+              data-task={t.id} data-unselectable onClick={() => open(t.id)} onContextMenu={e => {
                 e.preventDefault(); contextMenu(t, e.clientX, e.clientY);
               }}>{t.title} {t.scheduledTime}</button>)}
             {items.length > 3 && <div className="v2-it v2-sub">+{items.length - 3}</div>}
