@@ -1,0 +1,8 @@
+.a9-screen { display: grid; place-items: center; height: 100dvh; background: var(--bg); padding: 24px; }
+.a9-layer { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; background: var(--shade); padding: 24px; }
+.a9-card { width: min(380px, 100%); background: var(--surface); border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 20px 50px var(--shadow); padding: 20px 22px 18px; }
+.a9-card h2 { margin: 0 0 6px; font-size: 17px; }
+.a9-card p { margin: 0 0 16px; color: var(--sub); font-size: 14px; }
+.a9-actions { display: flex; gap: 8px; justify-content: flex-end; }
+.a9-actions button { padding: 7px 14px; border-radius: 8px; border: 1px solid var(--line); }
+.a9-actions .a9-primary { background: var(--acc); color: var(--on-acc); border-color: var(--acc); font-weight: 600; }

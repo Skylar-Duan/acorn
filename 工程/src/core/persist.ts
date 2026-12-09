@@ -261,6 +261,8 @@ export interface LoadResult {
   /** **磁盘上那份比本机新**：只是一个事实，供界面提示。**不是拒绝加载的理由** */
   tooNew: boolean;
   readOnlyBook?: import("./transfer").ReadOnlyBook;
+  /** 文件在，但解不出橡果数据（损坏 / 不是橡果的）。1.x 照旧走「空账本 + 找回数据」，2.0 据此不做转换 */
+  unreadable?: true;
 }
 
 /** 载入数据。
@@ -276,12 +278,24 @@ export async function loadData(): Promise<LoadResult> {
   if (!raw) return { data: null, schema: DATA_VERSION, tooNew: false };
   const parsed = JSON.parse(raw) as unknown;
   const res = unpack(parsed);
-  if (!res.ok) return { data: migrate(parsed), schema: DATA_VERSION, tooNew: false };
+  if (!res.ok) return { data: migrate(parsed), schema: DATA_VERSION, tooNew: false, unreadable: true };
   return { data: res.data, schema: res.schema, tooNew: res.tooNew, readOnlyBook: res.readOnlyBook };
 }
 
 export async function saveData(data: AppData): Promise<void> {
   if (data.version >= READ_ONLY_FROM) throw new Error(READ_ONLY_MESSAGE);
+  const json = JSON.stringify(data);
+  if (!inTauri) {
+    await webSave(json);
+    return;
+  }
+  await inv("save_data", { json });
+}
+
+/** 2.0（v9）账本落盘。跟 saveData 走同一条路（桌面 Rust 原子写 + 读回校验，浏览器 IndexedDB），
+ *  只是不拦 v9——saveData 的那道拦截是给 1.x 只读保护用的，2.0 自己的账本必须能写 */
+export async function saveData9(data: { version: number }): Promise<void> {
+  if (data.version < READ_ONLY_FROM) throw new Error("saveData9 只收 v9 及以上的账本");
   const json = JSON.stringify(data);
   if (!inTauri) {
     await webSave(json);

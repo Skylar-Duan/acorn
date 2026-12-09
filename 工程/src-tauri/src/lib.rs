@@ -29,7 +29,8 @@ const BACKUP_KEEP: usize = 30;
 ///
 /// **「清空本机」按这一组删**（见 is_acorn_backup_name）：那个目录不归橡果独占，
 /// 不能整个递归删掉。所以**再加一种备份就必须加进这里**，否则清空之后它会留在盘上。
-const BACKUP_PREFIXES: [&str; 4] = ["data", "pre-restore", "pre-import", "pre-ai"];
+// pre-v9：2.0 第一次打开时，转换成新格式之前留的那份
+const BACKUP_PREFIXES: [&str; 5] = ["data", "pre-restore", "pre-import", "pre-ai", "pre-v9"];
 
 struct DataDir(Mutex<PathBuf>);
 

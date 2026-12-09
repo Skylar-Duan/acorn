@@ -560,7 +560,8 @@ describe("清空的范围要跟「找回数据」扫的范围一样宽，但得�
     // Settings 里的导入前备份是前端自己拼的文件名，Rust 那边的前缀集合必须盖得住它
     expect(settingsSource).toContain("pre-import-");
     // 12-04 加了 AI 第一次写入前的快照 pre-ai（core/aiBridge.ts 的 snapshotBackup("pre-ai")）
-    expect(rustSource).toContain('const BACKUP_PREFIXES: [&str; 4] = ["data", "pre-restore", "pre-import", "pre-ai"]');
+    // 12-09 加了 2.0 第一次打开、转换成新格式前的快照 pre-v9（v2/app/main9.tsx 的 snapshotBackup("pre-v9")）
+    expect(rustSource).toContain('const BACKUP_PREFIXES: [&str; 5] = ["data", "pre-restore", "pre-import", "pre-ai", "pre-v9"]');
     // snapshot_backup 只收登记过的前缀，堵死「写得出来却清不掉」那条缝
     const snap = rustSource.slice(
       rustSource.indexOf("fn snapshot_backup"),
