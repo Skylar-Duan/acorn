@@ -11,6 +11,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from test_ultra import Clock, apply, auth, client, complete, db, make_token, override, settings, ultra, user, verify, world
 from app import account
 from app import main as app_main
+from app.db import Database
 
 PATH = "/api/admin/ultra/accounts"
 
@@ -64,12 +65,14 @@ def test_default_identity_is_verified_server_identity_not_client_claim():
         assert client.get("/api/ultra/desktop/latest", headers=claimed).status_code == 403
         assert not ultra.enabled(db, uid)
 
-def test_default_bower_trusted_cookie_identity_and_blocked_gate():
-    with world(), bower() as (uid, _):
+def test_default_bower_trusted_cookie_identity_and_blocked_gate(tmp_path):
+    # 反馈用例也会创建同一个固定邮箱，这条用独立测试库验证 cookie 身份。
+    isolated = Database(str(tmp_path / "ultra-cookie.db"))
+    uid = isolated.create_user(ultra.DEFAULT_ENTITLED_EMAIL, "")
+    isolated.mark_verified(uid)
+    with world(), patch.object(app_main, "db", isolated):
         reply = {"email":" BOWER.6868@GMAIL.COM ","is_approved":True,"is_blocked":False,"is_admin":False}
         headers = {"Cookie":settings.cdp_cookie+"=synthetic-default-cookie", "Origin":"https://acorn.cdpandas.com"}
-        # cookie身份只来自账号服务；adopt会规范化邮箱。移除测试历史空白行以免产生同名两行。
-        with db.tx() as c:c.execute("UPDATE users SET email=? WHERE id=?", (ultra.DEFAULT_ENTITLED_EMAIL, uid))
         with patch.object(account, "me_by_cookie", return_value=account.Reply(200,reply)):
             result=client.get("/api/ultra/status",headers=headers)
             assert result.status_code==200 and result.json()["enabled"]

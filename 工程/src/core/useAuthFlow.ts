@@ -17,7 +17,7 @@ import * as cloud from "./cloud";
 import { flushSync } from "./syncCtl";
 import { signInWithLocalData } from "./loginCtl";
 import type { LoginAsk, LoginChoice, SignInOutcome } from "./loginCtl";
-import { showToast } from "./store";
+import { isReadOnly, showToast } from "./store";
 
 /** 表单停在哪一屏。
  *  · login    密码登录（默认）
@@ -201,6 +201,10 @@ export function useAuthFlow({ ask, onSignedIn }: AuthFlowOptions): AuthFlow {
    *  其余照常合并。判据全在 core/fresh.ts */
   async function settleSignIn(s: cloud.Session, fallbackMsg: string): Promise<void> {
     const out = await signInWithLocalData(s, cb.current.ask);
+    if (isReadOnly()) {
+      cb.current.onSignedIn?.();
+      return;
+    }
     // 两边一模一样那条（out.same）不走 fallbackMsg：那几句都是「正在合并 / 正在传上去」，
     // 而这会儿什么都没合——回执由 signInToast 说实话
     const plain = !out.same && out.action === "merge" && out.folded === 0 && out.foldedTasks === 0;

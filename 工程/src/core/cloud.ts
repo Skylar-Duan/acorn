@@ -8,10 +8,11 @@
 // 离线、服务器挂了、令牌过期 —— 一律不影响本地使用，本地数据永远是权威。
 
 import type { AppData } from "./model";
-import { APP_VERSION, DATA_VERSION } from "./model";
+import { APP_VERSION, DATA_VERSION, READ_ONLY_FROM } from "./model";
 import { displayVersion } from "./version";
 import { mergeData } from "./merge";
 import { pack, unpack } from "./transfer";
+import type { ReadOnlyBook } from "./transfer";
 import { inTauri } from "./persist";
 import { plusMetadataReceiver } from "./plus";
 import { restoreLocalOnlyImages, toCloudData } from "./imageLibrary";
@@ -263,19 +264,12 @@ export function deviceName(): string {
   return `${os} · 橡果 ${displayVersion()}`;
 }
 
-/** 把服务器上那份解开成 AppData。
- *  · 解不开 → 当云端还没有数据（绝不拿坏数据去合并）
- *  · **比本机新 → 照常收下**（v1.9.1 拆墙）。以前这里抛 `client_too_old`，同步整个停摆，
- *    用户在这台设备上再也看不到另一台记的东西。现在合并不丢未知字段（merge.ts 赢家整条走、
- *    顶层两边都铺、墓碑不重建），推回去时信封上盖的是 max 后的 schema（transfer.pack），
- *    所以既不会把云端降级，也不会撞服务端那道 409。
- *  · `client_too_old` 这个 slug **仍要认得**：服务端对付的是已经发出去的 v1.9.0 及更老客户端，
- *    它还会返回，syncCtl 那边照旧要处理。 */
-function unpackRemote(raw: unknown): AppData | null {
+/** 解开云端信封。新格式原样交给只读界面，旧格式供合并使用。 */
+function unpackRemote(raw: unknown) {
   if (raw == null) return null;
   const r = unpack(raw);
   if (!r.ok) return null;
-  return r.data;
+  return r;
 }
 
 /** 只拉不合也不推：把云端那份原样解出来。
@@ -285,10 +279,15 @@ function unpackRemote(raw: unknown): AppData | null {
 export async function pullOnly(
   session: Session,
   local?: AppData,
-): Promise<{ rev: number; data: AppData | null; updatedAt: string | null }> {
+): Promise<{ rev: number; data: AppData | null; updatedAt: string | null; readOnlyBook?: ReadOnlyBook }> {
   const pulled = await call<PullOut>("/api/sync", { token: session.token });
-  const data = unpackRemote(pulled.data);
-  return { rev: pulled.rev, data: data && local ? restoreLocalOnlyImages(data, local) : data, updatedAt: pulled.updatedAt };
+  const remote = unpackRemote(pulled.data);
+  const data = remote?.data ?? null;
+  return {
+    rev: pulled.rev, updatedAt: pulled.updatedAt,
+    data: data && local && !remote?.readOnlyBook ? restoreLocalOnlyImages(data, local) : data,
+    ...(remote?.readOnlyBook && { readOnlyBook: remote.readOnlyBook }),
+  };
 }
 
 export interface SyncOutcome {
@@ -297,13 +296,14 @@ export interface SyncOutcome {
   /** 本机数据有没有被这次同步改动过（没改就不用重新落盘） */
   changed: boolean;
   summary: { added: number; updated: number; removed: number };
+  readOnlyBook?: ReadOnlyBook;
 }
 
 /**
  * 同步一轮。传进来本机当前数据，返回合并后的数据与新版本号。
  * 调用方负责把返回的数据写回 store 与磁盘。
  */
-export async function syncOnce(session: Session, local: AppData): Promise<SyncOutcome> {
+export async function syncOnce(session: Session, local: AppData, canPush = () => true): Promise<SyncOutcome> {
   let mergedLocal = local;
   let summary = { added: 0, updated: 0, removed: 0 };
   let changed = false;
@@ -312,9 +312,14 @@ export async function syncOnce(session: Session, local: AppData): Promise<SyncOu
   const pulled = await call<PullOut>("/api/sync", { token: session.token });
   const remote = unpackRemote(pulled.data);
   baseRev = pulled.rev;
+  const withoutPush = (book?: ReadOnlyBook): SyncOutcome => ({
+    rev: baseRev, data: local, changed: false, summary: { added: 0, updated: 0, removed: 0 },
+    ...(book && { readOnlyBook: book }),
+  });
+  if (remote?.readOnlyBook || local.version >= READ_ONLY_FROM || !canPush()) return withoutPush(remote?.readOnlyBook);
 
   if (remote !== null) {
-    const m = mergeData(mergedLocal, remote);
+    const m = mergeData(mergedLocal, remote.data);
     mergedLocal = m.data;
     summary = m.summary;
     changed = m.summary.added + m.summary.updated + m.summary.removed > 0;
@@ -322,6 +327,7 @@ export async function syncOnce(session: Session, local: AppData): Promise<SyncOu
 
   // 最多试三轮：每轮之间只可能插进来别的设备的一次推送
   for (let attempt = 0; attempt < 3; attempt++) {
+    if (mergedLocal.version >= READ_ONLY_FROM || !canPush()) return withoutPush();
     // 每次合并（含409重试）后重新判定，未完成引用一处也不能清；控制表随本机结果保留。
     const cleaned = cleanupImagesForActiveAccount(mergedLocal, session.email);
     changed = changed || cleaned !== mergedLocal;
@@ -343,8 +349,9 @@ export async function syncOnce(session: Session, local: AppData): Promise<SyncOu
       const latest = await call<PullOut>("/api/sync", { token: session.token });
       const fresher = unpackRemote(latest.data);
       baseRev = latest.rev;
+      if (fresher?.readOnlyBook || !canPush()) return withoutPush(fresher?.readOnlyBook);
       if (fresher !== null) {
-        const m = mergeData(mergedLocal, fresher);
+        const m = mergeData(mergedLocal, fresher.data);
         mergedLocal = m.data;
         summary = {
           added: summary.added + m.summary.added,

@@ -6,7 +6,8 @@
 // 一条底线：**云端有没有那份东西，只认当场同步成功这一个证据**。
 // syncStore.dirty 只活在进程内，重启就归零——离线改过的东西会被它谎报成「干净」。
 
-import { appStore, clearUndo, flushSave, haltPersistence } from "./store";
+import { appStore, clearUndo, flushSave, haltPersistence, isReadOnly, openReadOnlyBook } from "./store";
+import { READ_ONLY_MESSAGE } from "./model";
 import * as persist from "./persist";
 import * as cloud from "./cloud";
 import { holdAutoSync, signOut, syncNowChecked, syncStore } from "./syncCtl";
@@ -123,6 +124,18 @@ async function restoreHeld(opts?: RestoreOpts): Promise<CloudRestore> {
   if (!session) throw new Error("先登录账号，才能把云端那份取回来");
 
   const pulled = await cloud.pullOnly(session);
+  if (syncStore.getState().session !== session) {
+    throw new RestoreAborted("账号已变化，请重新取回账本");
+  }
+  if (pulled.readOnlyBook) {
+    openReadOnlyBook(pulled.readOnlyBook, "remote");
+    return {
+      rev: pulled.rev,
+      tasks: pulled.readOnlyBook.data.tasks.filter((t) => t && !t.deletedAt).length,
+      backup: null,
+    };
+  }
+  if (isReadOnly()) throw new RestoreAborted(READ_ONLY_MESSAGE);
   if (!pulled.data) {
     throw new Error("云端还没有数据，没有东西可以覆盖下来（这台设备上的事一条没动）");
   }
@@ -165,6 +178,7 @@ async function restoreHeld(opts?: RestoreOpts): Promise<CloudRestore> {
 
     // 云端不带仅本机图片；保留仍存在同owner的本机内容，不复活真正删除的任务。
     const restored = restoreLocalOnlyImages(pulled.data, appStore.getState().data);
+    if (isReadOnly()) throw new RestoreAborted(READ_ONLY_MESSAGE);
     await persist.saveData(restored);
   // 不清的话 Ctrl+Z 一按就把覆盖前那份整份写回盘，等于白覆盖
   clearUndo();

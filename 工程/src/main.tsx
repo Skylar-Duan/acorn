@@ -4,7 +4,8 @@ import App from "./App";
 import "./styles/themes.css";
 import "./styles/base.css";
 import "./styles/app.css";
-import { addTask, appStore, initStore, showToast } from "./core/store";
+import { addTask, appStore, initStore, isReadOnly, showToast } from "./core/store";
+import { READ_ONLY_MESSAGE } from "./core/model";
 import { finishCategoryDraft, prepareTaskCategories, taskCategoriesNeedConfirmation, useCategoryCreation } from "./core/categoryCreation";
 import { startThemeSync } from "./core/themeCtl";
 import { windowContext } from "./core/windowCtx";
@@ -133,7 +134,10 @@ void (async () => {
       const s = appStore.getState();
       // 数据没加载成功时不接收——此时任何写入都会拿空库覆盖磁盘真数据。
       // wiped：用户刚清空了本机，正等着 reload，这会儿收下也只会石沉大海。
-      // **更新版本写的数据不在此列**（v1.9.1）：它是真读进来的账本，这一条必须收下
+      if (isReadOnly(s)) {
+        showToast(READ_ONLY_MESSAGE, false);
+        return;
+      }
       if (!s.loaded || s.loadError || s.wiped) {
         showToast("数据尚未就绪（数据文件夹不可用），这一条没有保存", false);
         return;
@@ -157,6 +161,10 @@ void (async () => {
       }
       const categories = await preparation;
       if (!categories || !validImageContext()) return;
+      if (isReadOnly()) {
+        showToast(READ_ONLY_MESSAGE, false);
+        return;
+      }
       addTask({ ...input, listId: categories.listId, who: categories.who });
       saved = true;
       showToast("已记录", false);

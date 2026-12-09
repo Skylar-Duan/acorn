@@ -4,7 +4,8 @@
 import { createStore } from "zustand/vanilla";
 import { useStore } from "zustand";
 import type { AppData, List, Priority, RepeatRule, Settings, Subtask, Task, TaskImage, TaskKind } from "./model";
-import { defaultData, newId, newTask, normalizeWho } from "./model";
+import { defaultData, newId, newTask, normalizeWho, READ_ONLY_FROM, READ_ONLY_MESSAGE } from "./model";
+import type { ReadOnlyBook } from "./transfer";
 import { bury } from "./merge";
 import { doneOn, isDueOn, sortHabitsForDay, toggleCheck, DEFAULT_HABIT_REPEAT } from "./habits";
 import { addDays, cmpYMD, formatShort, nowLocalDT, todayYMD, toLocalDT, toYMD } from "./dates";
@@ -99,13 +100,8 @@ interface AppState {
   data: AppData;
   loaded: boolean;
   loadError: string | null;
-  /** 这份数据是更新版本的橡果写的（null = 没这回事）。
-   *
-   *  **它只是一条提示条的开关，不是任何闸门**——名字从 `dataTooNew` 改成 `dataFromNewer`
-   *  就是为了这个：旧名字读着像「太新了，不能用」，谁看见都想拿它当拦路条件。
-   *  数据照常读进来、照常改、照常存回去、照常同步；本机不认识的字段一个不丢（见 model.migrate）。
-   *  **绝不许拿它拒绝加载用户的日志**（2026-09-01 用户定的产品原则）。 */
-  dataFromNewer: { schema: number } | null;
+  /** 新格式原件只供查看和导出，和旧版可编辑数据分开保存。 */
+  dataFromNewer: { schema: number; book?: ReadOnlyBook } | null;
   /** 当前数据是空的，但别处找到了有内容的数据文件夹——由用户拍板要不要用（null = 没这回事） */
   rescue: persist.DataCandidate[] | null;
   /** **盘上根本没有账本文件**（不是「读出来是 0 件事」，是 data.json 压根不存在）。
@@ -187,6 +183,24 @@ export function useApp<T>(selector: (s: AppState) => T): T {
 
 let inflightSave: Promise<void> | null = null;
 
+export function isReadOnly(s = appStore.getState()): boolean {
+  return Math.max(s.data.version, s.dataFromNewer?.schema ?? 0) >= READ_ONLY_FROM;
+}
+
+export function openReadOnlyBook(book: ReadOnlyBook, source: "disk" | "remote"): void {
+  // 已经在旧账本上完成的编辑仍有保存资格。切换后新增的操作和新版原件都不会落盘。
+  if (source === "remote" && saveTimer && !isReadOnly()) void doSave();
+  if (saveTimer) clearTimeout(saveTimer);
+  saveTimer = null;
+  undoStack = [];
+  redoStack = [];
+  coalesce = null;
+  appStore.setState({
+    loaded: true, loadError: null, rescue: null, undoDepth: 0,
+    dataFromNewer: { schema: book.schema, book },
+  });
+}
+
 function doSave(): Promise<void> {
   const s = appStore.getState();
   // 数据没加载成功时绝不落盘——否则会拿默认空库覆盖磁盘上的真数据。
@@ -194,9 +208,7 @@ function doSave(): Promise<void> {
   // saveError：上一次写就没写进去（盘掉线、目录只读、磁盘满）。**这时候更要停手**——
   // 界面上这份很可能是一本空账本（盘没挂上时读不到文件，跟「首次运行」长得一模一样），
   // 等盘一接回来，随便哪一次自动保存都会把它盖在真账本上。用户点了「重试」才放行。
-  // **这里没有 dataFromNewer**（v1.9.1 拆掉）：更新版本写的数据照样存得回去，
-  // 未知字段一个不丢。这几条防的是别的事（空库覆盖、目录不可用、清空后回写），别混为一谈
-  if (s.wiped || !s.loaded || s.loadError || s.saveError) return Promise.resolve();
+  if (s.wiped || !s.loaded || s.loadError || s.saveError || isReadOnly(s)) return Promise.resolve();
   const p = persist
     .saveData(s.data)
     .then(() => {
@@ -225,7 +237,7 @@ export async function retrySave(): Promise<boolean> {
   const s = appStore.getState();
   // 这几种状态下本来就不该往盘上写（刚清空过、还没读进来、正站在「数据打不开」那一屏）。
   // 收掉提示等于骗人说「存回去了」，所以原样留着
-  if (s.wiped || !s.loaded || s.loadError) return false;
+  if (s.wiped || !s.loaded || s.loadError || isReadOnly(s)) return false;
   appStore.setState({ saveError: null });
   if (saveTimer) {
     clearTimeout(saveTimer);
@@ -236,6 +248,7 @@ export async function retrySave(): Promise<boolean> {
 }
 
 function scheduleSave() {
+  if (isReadOnly()) return;
   if (saveTimer) clearTimeout(saveTimer);
   saveTimer = setTimeout(() => {
     saveTimer = null;
@@ -334,6 +347,10 @@ function mutate(
   fn: (d: AppData) => AppData,
   opts?: { toast?: string; skipUndo?: boolean; coalesceKey?: string },
 ) {
+  if (isReadOnly()) {
+    showToast(READ_ONLY_MESSAGE, false);
+    return;
+  }
   const cur = appStore.getState().data;
   const images = finalizeImageMutation(cur, fn(cur));
   const next = stamp(cur, cleanupImagesForActiveAccount(images.data));
@@ -365,6 +382,7 @@ function mutate(
 }
 
 export function undo() {
+  if (isReadOnly()) return;
   const prev = undoStack.pop();
   // 撤过之后接着打字必须另起一张快照：栈顶已经不是刚才合并的那张了
   coalesce = null;
@@ -374,6 +392,7 @@ export function undo() {
 }
 
 export function redo() {
+  if (isReadOnly()) return;
   const next = redoStack.pop();
   coalesce = null;
   if (!next) return;
@@ -422,6 +441,11 @@ function restoreHistory(prev: AppData) {
  *  标成本机刚改过，下一轮同步就拿本机盖掉别的设备。
  *  撤销栈一并清掉——「撤销」一次同步没有意义，还会把别的设备刚删的东西拉回来。 */
 export function applyRemoteData(data: AppData) {
+  if (data.version >= READ_ONLY_FROM) {
+    openReadOnlyBook({ schema: data.version, data: data as unknown as ReadOnlyBook["data"] }, "remote");
+    return;
+  }
+  if (isReadOnly()) return;
   const cur = appStore.getState().data;
   if (data === cur) return;
   undoStack = [];
@@ -476,9 +500,12 @@ export async function initStore(): Promise<void> {
   }
 
   // ---- 第二段：算 + 装进内存（纯计算，不碰磁盘） ----
-  // 磁盘上那份比本机新：**照常读进来**（v1.9.1 拆墙）。本机不认识的字段原样留着，
-  // 界面弹一次「已有更新版橡果」的框（App.tsx 的 NewerDataDialog），取消了照常用，仅此而已。
-  // 以前这里换空账本 + return，用户打开橡果看见的是一屏「版本过旧」，自己的日志一条也进不来
+  // 新格式不经过旧版的回收站清理、救援扫描或每日备份。
+  if (res.readOnlyBook) {
+    appStore.setState({ noDataFile: false, wiped: false, saveError: null });
+    openReadOnlyBook(res.readOnlyBook, "disk");
+    return;
+  }
   const loadedData = res.data;
   // 🔴 一个字都没读到的时候，先问一句**这个文件夹到底还在不在**（v1.15.0）。
   //
@@ -544,8 +571,7 @@ export async function initStore(): Promise<void> {
     // 栈清了计数也必须跟着清。**两者一旦对不上，undo() 就是个空转的死循环**：
     // 它拿不到栈顶就直接 return，一个字都不动，undoDepth 却永远大于 0
     undoDepth: 0,
-    // 只点亮提示条，不拦任何东西
-    dataFromNewer: res.tooNew ? { schema: res.schema } : null,
+    dataFromNewer: null,
   });
 
   // ---- 第三段：写（落盘 + 备份）。这一段出错**只给一条提示条，不上那一屏墙** ----
@@ -578,6 +604,7 @@ export async function initStore(): Promise<void> {
 
 /** 用户在「找回数据」屏做了选择：接管某个文件夹，或坚持从空的开始 */
 export async function resolveRescue(dir: string | null): Promise<void> {
+  if (isReadOnly()) return;
   if (dir) {
     await switchDataDirectory(dir);
     return;
@@ -600,7 +627,9 @@ export async function switchDataDirectory(dir: string): Promise<void> {
   let loadedBefore = appStore.getState().loaded;
   let switching = false;
   try {
+    if (isReadOnly()) throw new Error(READ_ONLY_MESSAGE);
     await flushSave();
+    if (isReadOnly()) throw new Error(READ_ONLY_MESSAGE);
     loadedBefore = appStore.getState().loaded;
     appStore.setState({ loaded: false });
     switching = true;
@@ -665,6 +694,10 @@ let batchDepth = 0;
  *  批量期间那些函数各自的 mutate 只改数据，收尾时这里压**一张**改前快照、弹**一条**提示。
  *  fn 抛错时已经写进去的部分整体回滚，不留半批。返回这一批有没有真的改到东西 */
 export function runBatch(label: string, fn: () => void): boolean {
+  if (isReadOnly()) {
+    showToast(READ_ONLY_MESSAGE, false);
+    return false;
+  }
   const before = appStore.getState().data;
   batchDepth++;
   try {

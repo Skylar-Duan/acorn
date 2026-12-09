@@ -25,7 +25,7 @@
 // ③ **算完只落一次 state**。以前是「先落合并结果、再落去重结果」，中间那一拍侧栏
 //    把两份都数了一遍，用户看见的就是数字先翻倍再恢复（2026-09-03 实测反馈）。
 
-import { applyRemoteData, appStore } from "./store";
+import { applyRemoteData, appStore, isReadOnly, openReadOnlyBook } from "./store";
 import * as cloud from "./cloud";
 import type { Session } from "./cloud";
 import type { AppData } from "./model";
@@ -141,18 +141,20 @@ export async function signInWithLocalData(
   let same = false;
   /** 要摆给用户看的那份云端档案。**只拉不落**：这会儿一个字都还没写进本机 */
   let remote: AppData | null = null;
+  let remoteBook: import("./transfer").ReadOnlyBook | undefined;
 
   if (plan === "ask") {
     // 要让用户在两份档案之间挑，光有「第几版」不够——他得看见两边各有多少事、
     // 多少清单、最近什么时候动过。这些只有把云端那份真拉下来才算得出，
     // 所以这里走 pullOnly：**只拉，不合也不落**，用户没拍板之前本机一个字不动
-    let pulled: { rev: number; data: AppData | null; updatedAt: string | null } | null = null;
+    let pulled: Awaited<ReturnType<typeof cloud.pullOnly>> | null = null;
     try {
       pulled = await cloud.pullOnly(session);
     } catch {
       pulled = null;
     }
-    remote = pulled?.data ?? null;
+    remoteBook = pulled?.readOnlyBook;
+    remote = remoteBook ? null : pulled?.data ?? null;
     if (remote && pulled && sameContent(before.data, remote)) {
       // 两边内容一模一样（多半是同一个账号在这台设备上退出过又登回来）：摆两张一模一样的卡
       // 让人挑是折腾人（用户 2026-09-03：「如果云端和本地没有差异就不用差异化合并或者选用什么档」）。
@@ -183,6 +185,11 @@ export async function signInWithLocalData(
   // 流程自己显式调的 syncNow 照走
   const release = await holdAutoSync();
   try {
+    if (remoteBook) {
+      await adoptSession(session, { sync: false });
+      openReadOnlyBook(remoteBook, "remote");
+      return { action: "cloud", asked, restored: null, folded: 0, foldedTasks: 0, plan, same };
+    }
     return await finishSignIn(session, { action, remote, asked, plan, same });
   } finally {
     release();
@@ -265,6 +272,7 @@ async function finishSignIn(
  *  这里 await 而不是 void：调用方登录完往往要 reload 界面，
  *  推之前就把页面刷掉的话，清干净的这份云端一直不知道。 */
 async function tidyDuplicateLists(): Promise<number> {
+  if (isReadOnly()) return 0;
   const cleaned = dedupeListsByName(appStore.getState().data);
   if (cleaned.folded === 0) return 0;
   applyRemoteData(cleaned.data);

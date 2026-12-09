@@ -219,6 +219,8 @@ export { APP_VERSION } from "./version";
 
 /** 当前数据模型版本。导入导出、服务器同步都以它为准（见 transfer.ts / cloud.ts） */
 export const DATA_VERSION = 8;
+export const READ_ONLY_FROM = 9;
+export const READ_ONLY_MESSAGE = "这份账本是新版橡果存的，升级后才能修改";
 
 export interface AppData {
   /** 这份数据本来是第几版。**不是字面量 6**：更新版本的橡果写的数据被老客户端读进来时，

@@ -12,7 +12,7 @@
 // **上层一行都不用改**：loadData / saveData 的样子跟以前一模一样。
 
 import type { AppData } from "./model";
-import { DATA_VERSION, migrate } from "./model";
+import { DATA_VERSION, READ_ONLY_FROM, READ_ONLY_MESSAGE, migrate } from "./model";
 import { unpack } from "./transfer";
 import { inTauri } from "./platform";
 
@@ -194,7 +194,10 @@ async function webLoad(): Promise<string | null> {
   const old = lsGet();
   if (old != null) {
     // 库打不开的时候别去搬家：搬不成还白删一次老地方那份
-    if (got.ok && (await idbPut(old))) lsDrop();
+    if (got.ok) {
+      const parsed = unpack(JSON.parse(old));
+      if (!(parsed.ok && parsed.readOnlyBook) && (await idbPut(old))) lsDrop();
+    }
     return old;
   }
   // 到这儿三处都空。库要是**打不开**（另一个标签页拦着、隐私模式、被策略禁掉），
@@ -257,15 +260,14 @@ export interface LoadResult {
   schema: number;
   /** **磁盘上那份比本机新**：只是一个事实，供界面提示。**不是拒绝加载的理由** */
   tooNew: boolean;
+  readOnlyBook?: import("./transfer").ReadOnlyBook;
 }
 
 /** 载入数据。
  *
  *  走 unpack 而不是直接 migrate：本地文件同样可能比本机新——降级安装、恢复一份新版本做的备份、
  *  或者数据目录放在两台机器共用的移动硬盘上（这个项目就是这么用的）。
- *  这种文件**照读**（v1.9.1 起）：不认识的字段原样留着，界面顶上给一条可关的提示条。
- *  能这么读是有前提的——migrate 顶层先铺开、墓碑不重建、version 取 max，三条缺一不可，
- *  缺了任何一条，读一次存一次就吃掉一层新数据。
+ *  v9 及以上保留原样并进入只读界面。
  *
  *  unpack 解不出来的（文件损坏、根本不是橡果的数据）维持原样走 migrate：那条路通向
  *  「空账本 + 找回数据屏」，是现成的兜底，不要顺手改成报错。 */
@@ -275,10 +277,11 @@ export async function loadData(): Promise<LoadResult> {
   const parsed = JSON.parse(raw) as unknown;
   const res = unpack(parsed);
   if (!res.ok) return { data: migrate(parsed), schema: DATA_VERSION, tooNew: false };
-  return { data: res.data, schema: res.schema, tooNew: res.tooNew };
+  return { data: res.data, schema: res.schema, tooNew: res.tooNew, readOnlyBook: res.readOnlyBook };
 }
 
 export async function saveData(data: AppData): Promise<void> {
+  if (data.version >= READ_ONLY_FROM) throw new Error(READ_ONLY_MESSAGE);
   const json = JSON.stringify(data);
   if (!inTauri) {
     await webSave(json);

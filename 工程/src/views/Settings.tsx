@@ -11,12 +11,12 @@
 import AiAccessSettings from "../components/AiAccessSettings";
 import { useEffect, useState } from "react";
 import type { AppData, Priority, Settings as AppSettings, Task, ThemeName } from "../core/model";
-import { APP_VERSION, DATA_VERSION } from "../core/model";
+import { APP_VERSION, READ_ONLY_MESSAGE } from "../core/model";
 import { shortVersion } from "../core/version";
 import { usePlus } from "../core/plus";
 import { toJsonFile, unpack } from "../core/transfer";
 import { pad2, todayYMD, toYMD } from "../core/dates";
-import { aliveTasks, navigate, setChangelogOpen, showToast, switchDataDirectory, updateSettings, useApp } from "../core/store";
+import { aliveTasks, isReadOnly, navigate, setChangelogOpen, showToast, switchDataDirectory, updateSettings, useApp } from "../core/store";
 import { preferFoldOpen, useFold } from "../core/useFold";
 import {
   dataStatus, downloadTextFile, getDataDir, inTauri, listBackups, pickTextFile, readTextFile,
@@ -290,6 +290,7 @@ export default function Settings() {
         { title: "恢复备份", kind: "warning" },
       );
       if (!ok) return;
+      if (isReadOnly()) return showToast(READ_ONLY_MESSAGE, false);
       await restoreBackup(name);
       location.reload();
     } catch (e) {
@@ -350,20 +351,15 @@ export default function Settings() {
         showToast(`${res.error}，已取消`, false);
         return;
       }
+      if (res.readOnlyBook || isReadOnly()) return showToast(READ_ONLY_MESSAGE, false);
       const from = res.appVersion ? `由 v${res.appVersion} 导出` : "旧版格式";
-      // 文件比本机新：这台橡果**显示**不全它，但一个字都不会丢（v1.9.1 起 migrate 顶层先铺开、
-      // 墓碑不重建、version 取 max）。把这句话如实说清楚，别再拿「会丢」吓人
-      const warn = res.tooNew
-        ? `\n\n这份文件是更新版本的橡果导出的（数据版本 ${res.schema}，这台设备只认到 ${DATA_VERSION}）。` +
-          `新版本才有的内容在这台设备上看不见也编辑不了，但会原样保留，升级后就能看到。`
-        : "";
       // 留底那句话两端不一样，说的必须是各自真会发生的事：
       // 桌面往 backups 文件夹里写一份，浏览器里没有那个文件夹，只能把现在这份下载给他
       const keep = inTauri
         ? "导入前会自动留一份恢复备份"
         : "导入前会先把现在这份下载下来留底";
       const question =
-        `导入将覆盖当前全部数据（${keep}）。\n该文件${from}，含 ${res.data.tasks.length} 条任务。${warn}\n\n确定继续吗？`;
+        `导入将覆盖当前全部数据（${keep}）。\n该文件${from}，含 ${res.data.tasks.length} 条任务。\n\n确定继续吗？`;
       const ok = inTauri
         ? await (await import("@tauri-apps/plugin-dialog")).ask(question, { title: "导入数据", kind: "warning" })
         : window.confirm(question);
@@ -371,14 +367,17 @@ export default function Settings() {
       // 冲掉在途的防抖写入，再把当前数据留一份底，最后写入导入内容
       const { flushSave, appStore } = await import("../core/store");
       await flushSave();
+      if (isReadOnly()) return showToast(READ_ONLY_MESSAGE, false);
       const now = new Date();
       const stamp = `${toYMD(now).replace(/-/g, "")}-${pad2(now.getHours())}${pad2(now.getMinutes())}${pad2(now.getSeconds())}`;
       if (inTauri) {
         const dir = await getDataDir();
+        if (isReadOnly()) return showToast(READ_ONLY_MESSAGE, false);
         await writeTextFile(`${dir}\\backups\\pre-import-${stamp}.json`, JSON.stringify(appStore.getState().data)).catch(() => {});
       } else {
         downloadTextFile(`acorn-导入前-${stamp}.json`, toJsonFile(appStore.getState().data, APP_VERSION));
       }
+      if (isReadOnly()) return showToast(READ_ONLY_MESSAGE, false);
       await saveData(res.data);
       location.reload();
     } catch (e) {

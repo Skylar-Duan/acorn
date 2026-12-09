@@ -8,7 +8,9 @@ use serde::Serialize;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
-use tauri::{AppHandle, Emitter, Manager, State};
+#[cfg(desktop)]
+use tauri::Emitter;
+use tauri::{AppHandle, Manager, State};
 #[cfg(desktop)]
 use tauri::{
     menu::{Menu, MenuItem},
@@ -864,8 +866,27 @@ fn exit_app(app: AppHandle) {
 
 // 导出/导入：路径来自系统保存/打开对话框（用户亲自选的），只做纯文本读写
 #[tauri::command]
+#[cfg(not(target_os = "android"))]
 fn write_text_file(path: String, content: String) -> Result<(), String> {
     fs::write(&path, content.as_bytes()).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+#[cfg(target_os = "android")]
+async fn write_text_file(app: AppHandle, path: String, content: String) -> Result<(), String> {
+    use std::io::Write;
+    use tauri_plugin_fs::{FilePath, FsExt, OpenOptions};
+
+    let path = path.parse::<FilePath>().map_err(|e| e.to_string())?;
+    if !matches!(&path, FilePath::Url(url) if url.scheme() == "content") {
+        return Err("请通过系统选择保存位置".into());
+    }
+    let mut options = OpenOptions::new();
+    options.write(true).truncate(true);
+    app.fs()
+        .open(path, options)
+        .and_then(|mut file| file.write_all(content.as_bytes()))
+        .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -1012,7 +1033,7 @@ pub fn run() {
     // （类没编进包时就是 ClassNotFoundException——gen/ 是可再生目录，.kt 没跟着回来就会这样）。
     // 把原话存进句柄，让 install_apk 在人点「下载并安装」时把它交给界面那行小字。
     #[cfg(target_os = "android")]
-    let builder = builder.plugin(
+    let builder = builder.plugin(tauri_plugin_fs::init()).plugin(
         tauri::plugin::Builder::<tauri::Wry>::new("acorn-install")
             .setup(|app, api| {
                 let h = api

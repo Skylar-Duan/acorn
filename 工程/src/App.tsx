@@ -25,7 +25,7 @@ import ContextMenu from "./components/ContextMenu";
 import ThemeScene from "./components/ThemeScene";
 import DataRescue from "./components/DataRescue";
 import UpdateDialog, { UpdateNudge } from "./components/UpdateDialog";
-import NewerDataDialog from "./components/NewerDataDialog";
+import { ReadOnlyLedger } from "./components/ReadOnlyLedger";
 import ChangelogDialog from "./components/ChangelogDialog";
 import QuickAddDialog from "./components/QuickAddDialog";
 import AiProposalDialog from "./components/AiProposalDialog";
@@ -95,9 +95,6 @@ export default function App() {
   const loaded = useApp((s) => s.loaded);
   const loadError = useApp((s) => s.loadError);
   const dataFromNewer = useApp((s) => s.dataFromNewer);
-  /** 「已有更新版橡果」那个框这次会话里点过取消的版本号。**只记这次会话**：
-   *  每次冷启动都要再弹一次——它带着「现在更新」这条行动，不该关一次就永远不提 */
-  const [noticeClosed, setNoticeClosed] = useState<number | null>(null);
   const toast = useApp((s) => s.ui.toast);
   const selectedIds = useApp((s) => s.ui.selectedIds);
   const paletteOpen = useApp((s) => s.ui.paletteOpen);
@@ -308,6 +305,7 @@ export default function App() {
         const s = appStore.getState();
         // 「找回数据」那一屏正等着用户拍板：那件事比登录要紧，别在它上面再压一层
         if (s.rescue) return;
+        if (s.dataFromNewer) return;
         const offer = shouldOfferLogin({
           signedIn: !!session,
           pristine: isPristineLocal({ data: s.data, everSynced: !!session?.syncedAt }),
@@ -364,6 +362,7 @@ export default function App() {
     return <LoadingScreen message="正在读取数据…" />;
   }
   if (loadError) return <DataErrorScreen error={loadError} />;
+  if (dataFromNewer?.book) return <ReadOnlyLedger book={dataFromNewer.book} toast={toast?.msg} />;
   // 这台设备上还没有账本、而这个账号云端有东西：开机这一轮正在把它取回来。
   // 那是一个网络往返加一整份账本，手机上可能要好几秒——这几秒里界面**不能**摆一本空账本
   // 让人对着它开始记，取回一落地就是整份覆盖，刚记的当着面就没了（撤销也撤不回来）
@@ -371,15 +370,9 @@ export default function App() {
     return <LoadingScreen message="正在把你在云端的那份取回这台设备…" />;
   }
 
-  // 这份数据由更新版本的橡果写入：**照常渲染整个应用**，弹一次「已有更新版橡果」的框，
-  // 给「现在更新 / 取消」两条路，取消了照常用（用户 2026-09-01 定的口径）。
-  // 以前这里是一整屏墙，用户连自己的任务都看不见——那是拒绝加载，是产品原则上的错
   /** 顶上那条提示到底挂不挂：跑在浏览器里 + 问过了 + 确实没登录，三条都成立才挂。
    *  登录之后 session 立刻有值，这一条当场收掉 */
   const webNote = isWeb && webSessionKnown === false && !session;
-
-  const schemaNotice =
-    dataFromNewer !== null && noticeClosed !== dataFromNewer.schema ? dataFromNewer.schema : null;
 
   return (
     <div
@@ -445,9 +438,6 @@ export default function App() {
       <DataRescue />
       {/* 排在 DataRescue 后面：两个都在时由 UpdateDialog 自己让位（见组件里那段判断） */}
       <UpdateDialog />
-      {schemaNotice !== null && (
-        <NewerDataDialog schema={schemaNotice} onClose={() => setNoticeClosed(schemaNotice)} />
-      )}
       {changelogOpen && <ChangelogDialog />}
       {/* 「记一条」弹窗只在桌面：手机上那个动作是右下角的 ＋（QuickAddSheet） */}
       {!isMobile && quickAddOpen && <QuickAddDialog />}

@@ -7,11 +7,16 @@
 // 反过来那一头同样要认真，但**认真不等于拒收**（v1.9.1 起的产品原则）：
 // 比本机新的数据一律照常读进来——多出来的字段空着、原样留着，等用户升级了自然看得见。
 // **绝不许因为「这份比我新」就不给用户看他自己的日志。**
-// 不丢是靠 migrate 那边保的（顶层先铺开、墓碑不重建、version 取 max），
-// unpack 这里只负责把「这份比我新」这个事实报上来（tooNew），供调用方提示，**不得据此拒绝加载**。
+// v9 及以上交给只读界面，保留未经旧版迁移器处理的原件。
 
 import type { AppData } from "./model";
-import { DATA_VERSION, migrate } from "./model";
+import { DATA_VERSION, READ_ONLY_FROM, migrate } from "./model";
+import type { AppData9 } from "./v9/model9";
+
+export interface ReadOnlyBook {
+  schema: number;
+  data: AppData9;
+}
 
 export const TRANSFER_APP = "acorn";
 
@@ -32,7 +37,7 @@ export interface Envelope {
  *  推上云时若报 6，服务端那道「schema < stored」当场 409，而云端的 `MAX(schema, ?)` 棘轮
  *  又保证报 7 不会把云端降级——报 max 是让棘轮和无损读取共存的唯一取值。
  *  版本号跟着数据本身走，不需要额外的持久化状态：重启、导出导入、云同步一路带着。 */
-export function pack(data: AppData, appVersion: string, now: Date = new Date()): Envelope {
+export function pack<T extends { version: number }>(data: T, appVersion: string, now: Date = new Date()): Omit<Envelope, "data"> & { data: T } {
   return {
     app: TRANSFER_APP,
     schema: Math.max(DATA_VERSION, typeof data?.version === "number" ? data.version : 0),
@@ -51,11 +56,9 @@ export interface UnpackOk {
   appVersion: string | null;
   /** 这份数据的模型版本（老式裸数据按 1 算） */
   schema: number;
-  /** **这份数据比本机新**：里面有本机这个版本还不认识的东西。
-   *  调用方据此**提示**用户（顶上一条可关的横幅、导入前的确认框里加一句），
-   *  **不得据此拒绝加载**——拒绝读取客户之前的日志是产品原则上的错。
-   *  数据本身不会因为读进来就损坏：未知字段由 migrate/mergeData 原样保留。 */
+  /** 这份数据比本机新。调用方通过 readOnlyBook 查看原件。 */
   tooNew: boolean;
+  readOnlyBook?: ReadOnlyBook;
 }
 export interface UnpackErr {
   ok: false;
@@ -64,6 +67,13 @@ export interface UnpackErr {
 
 function looksLikeData(v: unknown): v is AppData {
   return !!v && typeof v === "object" && Array.isArray((v as AppData).tasks);
+}
+
+function readOnlyBook(data: AppData, schema: number): ReadOnlyBook | undefined {
+  const version = Math.max(schema, typeof data.version === "number" ? data.version : 0);
+  if (version < READ_ONLY_FROM) return;
+  // 这里只识别信封和版本。原件不进旧版迁移器，导出时保留每个原始字段。
+  return { schema: version, data: data as unknown as AppData9 };
 }
 
 /** 把任意来源（文件内容、以后的服务器响应）解成可用的 AppData；不合格就明确说为什么 */
@@ -83,26 +93,30 @@ export function unpack(raw: unknown): UnpackOk | UnpackErr {
         : typeof (env.data as { version?: unknown }).version === "number"
           ? (env.data as { version: number }).version
           : 1;
+    const book = readOnlyBook(env.data, schema);
     return {
       ok: true,
-      data: migrate(env.data),
+      data: book ? env.data : migrate(env.data),
       kind: "envelope",
       appVersion: env.appVersion ?? null,
-      schema,
-      tooNew: schema > DATA_VERSION,
+      schema: book?.schema ?? schema,
+      tooNew: (book?.schema ?? schema) > DATA_VERSION,
+      ...(book && { readOnlyBook: book }),
     };
   }
   if (looksLikeData(raw)) {
     const schema = typeof (raw as { version?: unknown }).version === "number"
       ? (raw as { version: number }).version
       : 1;
+    const book = readOnlyBook(raw, schema);
     return {
       ok: true,
-      data: migrate(raw),
+      data: book ? raw : migrate(raw),
       kind: "bare",
       appVersion: null,
       schema,
       tooNew: schema > DATA_VERSION,
+      ...(book && { readOnlyBook: book }),
     };
   }
   return { ok: false, error: "这个文件不是橡果的数据（缺少任务列表）" };
@@ -111,4 +125,8 @@ export function unpack(raw: unknown): UnpackOk | UnpackErr {
 /** 导出成文本：带信封、缩进两格，人能读、diff 能看 */
 export function toJsonFile(data: AppData, appVersion: string, now?: Date): string {
   return JSON.stringify(pack(data, appVersion, now), null, 2);
+}
+
+export function readOnlyJsonFile(book: ReadOnlyBook, appVersion: string): string {
+  return JSON.stringify({ ...pack(book.data, appVersion), schema: book.schema }, null, 2);
 }

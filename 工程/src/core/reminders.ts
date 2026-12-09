@@ -1,7 +1,7 @@
 // 提醒调度：常驻主窗，每 20 秒扫一遍。到点 → 系统通知 + 应用内 toast，
 // 然后清掉 reminder（循环任务完成时会随新落点重新带上提醒）。
 
-import { appStore, requestSave, showToast } from "./store";
+import { appStore, isReadOnly, requestSave, showToast } from "./store";
 import { nowLocalDT, todayYMD } from "./dates";
 import { ensureDailyBackup, inTauri } from "./persist";
 
@@ -26,7 +26,7 @@ async function fire(title: string, body: string) {
 
 function sweep() {
   const s = appStore.getState();
-  if (!s.loaded) return;
+  if (!s.loaded || isReadOnly(s)) return;
   // 托盘常驻可能几十天不重启：跨天时在这里补每日备份
   const today = todayYMD();
   if (today !== lastBackupDay) {

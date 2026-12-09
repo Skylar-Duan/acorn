@@ -3,7 +3,7 @@
 // **一定不能拒绝读取客户之前的日志。** 多了几列特征就空着，等用户升级了再显示，
 // 但绝不许因为「这份比我新」就把整个账本挡在外面——那是产品原则上的错。
 // 08-24 那版口径里对的那一半仍然成立：**不许悄悄抹掉**。所以这个文件现在钉两件事：
-//   ① 读得进来（不空账本、不早退、改了存得回去）
+//   ① 新版账本读得进来（只读）且原件不变
 //   ② 一个字不丢（任务 / 子任务 / 墓碑 / 顶层未知集合 / version 五样）
 import { beforeEach, describe, expect, it } from "vitest";
 import { pack, unpack } from "../src/core/transfer";
@@ -123,7 +123,7 @@ describe("本地文件比本机新时：照常读进来，照常存回去", () =
     expect(r.data!.tasks.map((t) => t.title)).toEqual(["对账"]);
   });
 
-  it("**initStore 照常读进来**：任务一条不少，只点亮提示条，不空账本、不早退", async () => {
+  it("initStore 把新版任务完整交给只读界面", async () => {
     localStorage.setItem(
       LS_KEY,
       JSON.stringify({
@@ -134,17 +134,17 @@ describe("本地文件比本机新时：照常读进来，照常存回去", () =
     );
     await initStore();
     const s = appStore.getState();
-    // 提示条：只是一条可关的横幅，不是闸门
-    expect(s.dataFromNewer).toEqual({ schema: DATA_VERSION + 1 });
+    expect(s.dataFromNewer?.schema).toBe(DATA_VERSION + 1);
     expect(s.loadError).toBeNull();
+    const data = s.dataFromNewer!.book!.data;
     // 用户自己的日志必须在眼前，一条都不许少
-    expect(s.data.tasks.map((t) => t.title)).toEqual(["新版本记的一件事"]);
-    expect(s.data.lists.map((l) => l.name)).toEqual(["工作"]);
+    expect(data.tasks.map((t) => t.title)).toEqual(["新版本记的一件事"]);
+    expect(data.lists).toMatchObject([{ name: "工作" }]);
     // 「这份本来是第几版」这个事实也要活下来
-    expect(s.data.version).toBe(DATA_VERSION + 1);
+    expect(data.version).toBe(DATA_VERSION + 1);
   });
 
-  it("**改了存得下去**，而且存回去的那份未知字段一个不少、version 仍是新的", async () => {
+  it("只读时挡住修改，盘上的未知字段和版本原样保留", async () => {
     localStorage.setItem(
       LS_KEY,
       JSON.stringify({
@@ -172,8 +172,7 @@ describe("本地文件比本机新时：照常读进来，照常存回去", () =
     expect(t1.energy).toBe("high");
     expect(t1.subtasks[0].blockedBy).toBe("t9");
     expect(back.graveyard[0].kind).toBe("list");
-    // 新记的那条当然也在
-    expect(back.tasks.some((t: any) => t.title === "老客户端随手记一条")).toBe(true);
+    expect(back.tasks.some((t: any) => t.title === "老客户端随手记一条")).toBe(false);
   });
 });
 
@@ -220,10 +219,10 @@ describe("schema 7 的数据在 schema 6 的客户端上走一圈：五样一个
     appStore.setState({ data: defaultData(), loaded: false, loadError: null, dataFromNewer: null, undoDepth: 0 });
   });
 
-  it("磁盘：读入 → 改一条别的任务 → 存回 → 再读出来，五样都在", async () => {
+  it("磁盘：读入只读账本 → 拦下修改 → 再读出来，五样都在", async () => {
     localStorage.setItem(LS_KEY, JSON.stringify(schema7()));
     await initStore();
-    expectAllFive(appStore.getState().data); // 读进内存这一步就不许丢
+    expectAllFive(appStore.getState().dataFromNewer?.book?.data);
 
     // 改一条**别的**任务：未知字段所在的那条一动不动，走的是最普通的编辑路径
     const { updateTask } = await import("../src/core/store");
@@ -232,12 +231,12 @@ describe("schema 7 的数据在 schema 6 的客户端上走一圈：五样一个
 
     const onDisk = JSON.parse(localStorage.getItem(LS_KEY)!);
     expectAllFive(onDisk);
-    expect(onDisk.tasks.find((t: any) => t.id === "t2").title).toBe("老客户端改过了");
+    expect(onDisk.tasks.find((t: any) => t.id === "t2").title).toBe("改这一条");
 
     // 再读一遍（重启橡果）：还在
     appStore.setState({ data: defaultData(), loaded: false, dataFromNewer: null });
     await initStore();
-    expectAllFive(appStore.getState().data);
+    expectAllFive(appStore.getState().dataFromNewer?.book?.data);
   });
 
   it("云端合并：本机 6 ↔ 云端 7，两个方向各来一遍，五样都在", () => {

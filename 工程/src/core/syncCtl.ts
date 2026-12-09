@@ -6,7 +6,8 @@
 import { createStore } from "zustand/vanilla";
 import { useStore } from "zustand";
 import type { AppData, Settings } from "./model";
-import { appStore, applyRemoteData, flushSave, setProfiles, updateSettings } from "./store";
+import { READ_ONLY_FROM, READ_ONLY_MESSAGE } from "./model";
+import { appStore, applyRemoteData, flushSave, isReadOnly, openReadOnlyBook, setProfiles, updateSettings } from "./store";
 import { mergeData, sideDataChanged } from "./merge";
 import * as cloud from "./cloud";
 import type { Session, SyncPhase } from "./cloud";
@@ -256,7 +257,7 @@ async function autoRestoreOnBoot(session: Session): Promise<boolean> {
   const s = appStore.getState();
   // 闸门①：盘上得真没有账本文件。顺带把「读都没读成」「正等着用户在找回数据屏上拍板」
   // 这两种状态挡在外面——那两种情况下本机这份不代表用户的账本，别在上面再动手
-  if (!s.loaded || s.loadError || s.rescue || !s.noDataFile) return false;
+  if (!s.loaded || s.loadError || s.rescue || !s.noDataFile || isReadOnly(s)) return false;
   // 进这条路那一刻本机有几条事（正常是 0，这条路的前提就是盘上连账本文件都没有）。
   // 拉云端那份要等一个甚至几十秒的网络往返，这个数是稍后「还能不能覆盖」的判据
   const tasksAtStart = s.data.tasks.length;
@@ -279,8 +280,10 @@ async function autoRestoreOnBoot(session: Session): Promise<boolean> {
       // 自带「先落盘 → 先备份 → 云端空了就一个字不动」；
       // abortIfTasksExceed 再加一道：这中间用户真记了东西就不覆盖了，退回合并
       const out = await restoreFromCloud({ abortIfTasksExceed: tasksAtStart });
-      appStore.setState({ noDataFile: false });
-      set({ restored: { tasks: out.tasks, backup: out.backup } });
+      if (!isReadOnly()) {
+        appStore.setState({ noDataFile: false });
+        set({ restored: { tasks: out.tasks, backup: out.backup } });
+      }
       return true;
     } catch {
       // 取不回来（断网、备份写不下去、云端那份解不开），或者这中间用户已经动手记了东西
@@ -368,7 +371,7 @@ export async function initSync(): Promise<void> {
  *  账本没正常读进来时不动手——那时内存里那份不是用户的账本 */
 function adoptLegacyProfileNow(session: Session): void {
   const a = appStore.getState();
-  if (!a.loaded || a.loadError || a.rescue) return;
+  if (!a.loaded || a.loadError || a.rescue || isReadOnly(a)) return;
   const next = adoptLegacyProfile(a.data, session.email);
   if (next === a.data) return;
   if (next.profiles && next.profiles !== a.data.profiles) setProfiles(next.profiles);
@@ -463,7 +466,7 @@ export async function syncNowChecked(): Promise<SyncGate> {
   if (!before.session) return { ok: false, why: "这台设备没有登录账号，数据从来没上过云" };
   if (upgradeBlocked(before)) return { ok: false, why: before.message };
   const a = appStore.getState();
-  // **dataFromNewer 不在这里**：那份数据是真读进来的账本，推得上去也判得了
+  if (isReadOnly(a)) return { ok: false, why: READ_ONLY_MESSAGE };
   if (!a.loaded || a.loadError || a.rescue || a.wiped) {
     return { ok: false, why: "数据还没正常读进来，这会儿判断不了云端是不是全了" };
   }
@@ -473,6 +476,7 @@ export async function syncNowChecked(): Promise<SyncGate> {
   const context = syncContext(before.session);
   try {
   await syncNow({ force: true });
+  if (isReadOnly()) return { ok: false, why: READ_ONLY_MESSAGE };
   const after = syncStore.getState();
   if (!after.session) return { ok: false, why: "登录状态过期了，重新登录再试一次" };
   if (!context.valid()) return { ok: false, why: "账号或数据位置已经变化，请重新检查后再清空" };
@@ -687,8 +691,6 @@ export function syncNow(opts?: { force?: boolean; chained?: boolean }): Promise<
   // 数据没真正读进来之前，内存里那份不代表用户的账本——既不许写盘，也不许推云。
   // 理由同 store.doSave：loadError（读不出来）、rescue（疑似指错文件夹，等用户拍板）
   // 这两种状态下 loaded 都是 true，光看 loaded 拦不住，会把一本空账本合并进云端再 PUT 回去。
-  // **dataFromNewer 已从这里去掉**（v1.9.1）：更新版本写的那份是真账本，
-  // 未知字段合并不丢、推上去信封盖的是 max 后的 schema，拦着它反而是把用户的两台设备切断
   if (!state.loaded || state.loadError || state.rescue || state.wiped) return Promise.resolve();
 
   const context = syncContext(session);
@@ -699,8 +701,18 @@ export function syncNow(opts?: { force?: boolean; chained?: boolean }): Promise<
     try {
       // 快照：这一轮**推上去的就是这一份**，往返期间的改动一个字都不在里面
       const snap = appStore.getState().data;
-      const outcome = await cloud.syncOnce(session, snap);
+      const outcome = await cloud.syncOnce(session, snap, () => context.valid() && !isReadOnly());
       if (!context.valid()) return;
+      if (outcome.readOnlyBook || outcome.data.version >= READ_ONLY_FROM || isReadOnly()) {
+        if (outcome.readOnlyBook) openReadOnlyBook(outcome.readOnlyBook, "remote");
+        else if (outcome.data.version >= READ_ONLY_FROM && !isReadOnly()) applyRemoteData(outcome.data);
+        cancelPendingSync();
+        syncedRef = null;
+        const next = { ...session, rev: outcome.rev, syncedAt: new Date().toISOString() };
+        // 只更新内存里的拉取时刻。它不能成为「旧版内容已上传」的清空凭证。
+        set({ session: next, phase: "idle", message: READ_ONLY_MESSAGE });
+        return;
+      }
       // 必须在 applyRemoteData 之前判：它会拿旧快照的合并结果整份替换内存那份，
       // 把往返期间用户刚记的那条盖掉，判在后面就看不见「又改过」了
       let drifted = appStore.getState().data !== snap;
@@ -786,7 +798,7 @@ export function syncNow(opts?: { force?: boolean; chained?: boolean }): Promise<
 /** 数据变过就排一次同步（静置 QUIET_MS 后真发） */
 export function requestSync(): void {
   const st = syncStore.getState();
-  if (!st.session || upgradeBlocked(st)) return;
+  if (!st.session || upgradeBlocked(st) || isReadOnly()) return;
   set({ dirty: true });
   cancelPendingSync();
   const context = syncContext(st.session);

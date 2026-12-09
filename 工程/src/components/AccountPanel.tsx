@@ -5,7 +5,7 @@ import { clearLocalAccountData, eraseAcornAccount } from "../core/accountActions
 import { holdAutoSync, signOut, syncNow, syncStore, useSync } from "../core/syncCtl";
 import { errText } from "../core/useAuthFlow";
 import { openLogin } from "../mobile/sheetStore";
-import { showToast } from "../core/store";
+import { isReadOnly, showToast } from "../core/store";
 import { restoreFromCloud } from "../core/wipe";
 import { purgeTargets } from "../core/persist";
 import type { Session } from "../core/cloud";
@@ -137,6 +137,7 @@ export default function AccountPanel() {
       );
       if (!confirmed || !sameAccount(session)) return;
       const out = await restoreFromCloud();
+      if (isReadOnly()) return;
       showToast("云端下载完成" + (out.backup ? `；下载前的本机备份：backups/${out.backup}` : ""), false);
       location.reload();
     } finally { release(); }

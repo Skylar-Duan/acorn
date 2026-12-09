@@ -13,10 +13,10 @@
 import { createStore } from "zustand/vanilla";
 import { useStore } from "zustand";
 import type { AppData, List, Priority, Subtask, Task } from "./model";
-import { DATA_VERSION, LIST_COLORS } from "./model";
+import { DATA_VERSION, LIST_COLORS, READ_ONLY_MESSAGE } from "./model";
 import {
   addList, addSubtask, addTask, aliveSubtasks, aliveTasks, allTags, allWho, appStore, completeTasks,
-  deleteTasks, dropSubtask, dropTasks, habitsForToday, removeSubtask, runBatch, sortTasks, tasksForToday,
+  deleteTasks, dropSubtask, dropTasks, habitsForToday, isReadOnly, removeSubtask, runBatch, sortTasks, tasksForToday,
   toggleSubtask, updateTask,
 } from "./store";
 import { describeRepeat } from "./recur";
@@ -343,6 +343,7 @@ let snapshotted = false;
 export function _resetAiSnapshot() { snapshotted = false; }
 
 async function beforeWrite() {
+  if (isReadOnly()) throw new Error(READ_ONLY_MESSAGE);
   if (snapshotted) return;
   try {
     await snapshotBackup("pre-ai");
@@ -350,6 +351,7 @@ async function beforeWrite() {
     throw new Error(`写入前没能存下账本快照，为安全起见这次不写：${e instanceof Error ? e.message : String(e)}`);
   }
   snapshotted = true;
+  if (isReadOnly()) throw new Error(READ_ONLY_MESSAGE);
 }
 
 function plural(n: number, unit: string) { return `${n} ${unit}`; }
@@ -625,6 +627,7 @@ export async function runTool(tool: string, args: Args = {}, client = "AI"): Pro
     if (tool === "__list") return { data: TOOLS };
     const st = appStore.getState();
     if (!st.loaded) return { error: "橡果还在加载，请稍后再试" };
+    if (isReadOnly(st)) return { error: READ_ONLY_MESSAGE };
     if (st.wiped || st.rescue) return { error: "这台电脑上的账本现在不可用（已清空或正在找回数据）" };
     const d = st.data;
     switch (tool) {
