@@ -365,3 +365,5 @@ export async function syncOnce(session: Session, local: AppData, canPush = () =>
   throw new ApiError(409, "busy", "另一台设备正在频繁同步，稍后再试");
 }
 
+/** 2.0 同步（v2/app/cloud9.ts）用的底层收发：跟 1.x 走同一个接口、同一套超时与错误码 */
+export const cloudCall = call;

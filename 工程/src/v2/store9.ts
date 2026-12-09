@@ -90,6 +90,8 @@ type State = {
   movePlan(id: string, targetId: string, after: boolean, project?: string): boolean;
   change(operation: (data: AppData9, context: ops.Context) => AppData9): boolean;
   notify(text: string): void;
+  /** 同步 / 从云端覆盖回来的整份账本。整份换掉后撤销栈必须清空：不清的话一按撤销就把旧的整份写回去 */
+  replaceData(data: AppData9, opts?: { persist?: boolean }): void;
   projectPrefs(id: string, patch: ProjectPrefs): void;
   toggleTree(id: string, collapsed: boolean): void;
   dismiss(kind: NeedKind, id: string, today: string, undoable?: boolean): void;
@@ -257,6 +259,13 @@ export function createStore9(
       movePlan: (id, target, after, project) => commit(reorder(get().data, id, target, after, context(), project)),
       change: operation => commit(operation(get().data, context())),
       notify: text => set({ toast: { text, undo: false } }),
+      replaceData(data, opts) {
+        if (data === get().data) return;
+        if (opts?.persist !== false) persist(data);
+        const { openTaskId } = get();
+        const stillThere = openTaskId && data.tasks.some(t => t.id === openTaskId && !t.deletedAt);
+        set({ data, past: [], future: [], nextUp: undefined, ...(stillThere ? {} : { openTaskId: undefined }) });
+      },
       projectPrefs(id, patch) {
         const { prefs } = get();
         savePrefs({ ...prefs, projects: { ...prefs.projects, [id]: { ...prefs.projects?.[id], ...patch } } });

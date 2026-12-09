@@ -12,6 +12,9 @@ import { MobileShell } from "../mobile/MobileShell";
 import { createStore9, V2Store } from "../store9";
 import { boot9, type Boot9 } from "./boot9";
 import { createSaver9 } from "./storage9";
+import { loadSession, type Session } from "../../core/cloud";
+import { httpTransport } from "./cloud9";
+import { createSync9, type Sync9 } from "./sync9";
 import "../v2.css";
 import "../c3.css";
 import "./app9.css";
@@ -75,12 +78,23 @@ export async function mount9(root = createRoot(document.getElementById("root")!)
     onError: () => store?.getState().notify("保存失败"),
     prefs: typeof localStorage === "undefined" ? undefined : localStorage,
   });
+  let session: Session | null = await loadSession().catch(() => null);
+  let sync: Sync9 | undefined;
   store = createStore9(result.data, {
     load: () => null,
-    save: data => saver.save(data),
+    save: data => { saver.save(data); sync?.requestSync(); },
     loadPrefs: () => saver.loadPrefs({ dismissed: {} }),
     savePrefs: prefs => saver.savePrefs(prefs),
   });
+  sync = createSync9({
+    getData: () => store.getState().data,
+    // 同步回来的整份：落盘但不再触发同步（否则会白推一轮）
+    apply: data => { store.getState().replaceData(data, { persist: false }); saver.save(data); },
+    transport: () => (session ? httpTransport(session) : null),
+  });
+  if (session) void sync.syncNow();
+  window.setInterval(() => { if (session) void sync?.syncNow(); }, 5 * 60 * 1000);
+  window.addEventListener("online", () => { if (session) void sync?.syncNow(); });
   // 新账本（本机原来没有）也落一次盘，免得下次启动又当成新设备
   if (result.kind === "fresh") saver.save(result.data);
   const flush = () => { void saver.flush(); };
@@ -88,5 +102,9 @@ export async function mount9(root = createRoot(document.getElementById("root")!)
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") flush(); });
   (window as unknown as { __acornFlush9?: () => Promise<void> }).__acornFlush9 = () => saver.flush();
   root.render(<App store={store} migrated={result.kind === "ready" && !!result.migrated} />);
-  return { store, saver };
+  return {
+    store, saver, sync,
+    /** 登录 / 退出登录后由账号界面调用 */
+    setSession(next: Session | null) { session = next; sync?.reset(); if (next) void sync?.syncNow(); },
+  };
 }
