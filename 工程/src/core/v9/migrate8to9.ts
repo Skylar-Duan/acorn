@@ -1,7 +1,7 @@
 import { LIST_COLORS, defaultSettings, migrate } from "../model.ts";
 import type { AppData, Subtask, Task } from "../model.ts";
 import { addDays, diffDays, isPlausibleYMD, todayYMD } from "../dates.ts";
-import { firstOccurrence } from "../recur.ts";
+import { firstOccurrence, isFixedRepeat } from "./repeat9.ts";
 import { buildIndex } from "./derive.ts";
 import { builtinPeople, DATA_VERSION_9, withPersonalProject } from "./model9.ts";
 import type { AppData9, Entry, Person, Project, Task9 } from "./model9.ts";
@@ -205,7 +205,7 @@ export function migrate8to9(input: AppData | AppData9, opts: MigrationOptions): 
     const legacy = Object.fromEntries(Object.entries(row).filter(([key]) => !mapped.has(key)));
     const dates = dated(row);
     let scheduledOn: string | undefined;
-    if (row.repeat) {
+    if (isFixedRepeat(row.repeat)) {
       try {
         if (row.repeat.kind === "monthly" && !Number.isFinite(row.repeat.day)) throw new Error("月份日期无效");
         if (row.repeat.kind === "daily" && row.due && isPlausibleYMD(row.due)) {

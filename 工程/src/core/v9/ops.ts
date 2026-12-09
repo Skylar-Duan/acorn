@@ -1,9 +1,9 @@
 import { todayYMD } from "../dates.ts";
-import { nextOccurrence } from "../recur.ts";
+import { isFixedRepeat, nextOccurrence } from "./repeat9.ts";
 import { pruneGraveyard } from "../model.ts";
 import { buildIndex, cleared } from "./derive.ts";
-import { newEntry, newTask9 } from "./model9.ts";
-import type { AppData9, Decision, Entry, Person, Project, Task9 } from "./model9.ts";
+import { newEntry, newProject, newTask9 } from "./model9.ts";
+import type { AppData9, Decision, Entry, Person, Project, ProposalChange9, Task9 } from "./model9.ts";
 
 export type Context = { now: string; by: string };
 type Location = { parentId?: string | null; projectId?: string | null; beforeId?: string };
@@ -165,9 +165,9 @@ export function setStatus(data: AppData9, id: string, status: "doing" | "todo", 
 
 export function complete(data: AppData9, id: string, ctx: Context): AppData9 {
   const task = data.tasks.find(t => t.id === id);
-  if (!task || cleared(task)) return data;
+  if (!task || cleared(task) || !buildIndex(data).isAlive(task)) return data;
   const today = todayYMD(new Date(ctx.now));
-  if (task.kind === "habit") {
+  if (task.kind === "habit" || task.repeat?.kind === "weeklyTimes") {
     const days = new Set(task.checkIns);
     if (!days.delete(today)) days.add(today);
     return edit(data, id, ctx, t => {
@@ -175,12 +175,12 @@ export function complete(data: AppData9, id: string, ctx: Context): AppData9 {
       return days.size ? { ...rest, checkIns: [...days].sort() } : rest;
     });
   }
-  if (task.repeat && task.scheduledOn) {
+  if (isFixedRepeat(task.repeat) && task.scheduledOn) {
     const { id: _, repeat, timeline: _history, ...fields } = task;
     const copy = system(transition(newTask9({ ...fields, updatedAt: ctx.now }), "done", ctx), ctx, "本轮完成");
     const next = nextOccurrence(repeat, task.scheduledOn > today ? task.scheduledOn : today);
     const advanced = edit(data, id, ctx, t => ({
-      ...transition(t, "todo", ctx), scheduledOn: next, postponeCount: 0,
+      ...transition(t, "todo", ctx), scheduledOn: next!, postponeCount: 0,
     }));
     return set(advanced, [...advanced.tasks, copy]);
   }
@@ -190,6 +190,56 @@ export function complete(data: AppData9, id: string, ctx: Context): AppData9 {
 export function drop(data: AppData9, id: string, ctx: Context) {
   const live = buildIndex(data).isAlive;
   return edit(data, id, ctx, t => !live(t) || t.status === "dropped" ? t : system(transition(t, "dropped", ctx), ctx, "放弃"));
+}
+
+function applyProposalChange(data: AppData9, item: ProposalChange9, ctx: Context): AppData9 {
+  const index = buildIndex(data);
+  if (item.op === "create_project") {
+    const name = item.value?.trim();
+    if (!name || data.projects.some(project => project.name.trim().toLowerCase() === name.toLowerCase())) throw new Error("项目名无效或已有同名项目");
+    if (item.ids?.some(id => {
+      const task = index.byId.get(id);
+      return !task || !index.isAlive(task) || index.parents.has(id);
+    })) throw new Error("找不到可移动的任务");
+    const project = newProject(name, "var(--p0)", ctx.now);
+    const next = upsertProject(data, { ...project, order: data.projects.length }, ctx);
+    return (item.ids ?? []).reduce((current, id) => moveTask(current, id, { projectId: project.id }, ctx), next);
+  }
+  const task = item.id ? index.byId.get(item.id) : undefined;
+  if (!task || !index.isAlive(task)) throw new Error("找不到任务");
+  switch (item.op) {
+    case "complete":
+      if (!index.available(task)) throw new Error("前置任务未完成");
+      return complete(data, task.id, ctx);
+    case "drop": return drop(data, task.id, ctx);
+    case "delete": return softDelete(data, task.id, ctx);
+    case "retitle": return retitle(data, task.id, item.value ?? "", ctx);
+  }
+}
+
+export function decideProposal(data: AppData9, id: string, approvedIndexes: readonly number[], ctx: Context) {
+  const proposal = data.proposals?.find(item => item.id === id && item.status === "待确认");
+  const failures: { index: number; reason: string }[] = [];
+  if (!proposal) return { data, failures };
+  const selected = new Set(approvedIndexes);
+  let next = data;
+  const changes = proposal.changes.map((item, index): ProposalChange9 => {
+    if (!selected.has(index)) return { ...item, decision: "rejected" };
+    try {
+      const changed = applyProposalChange(next, item, ctx);
+      if (changed === next) throw new Error("无法应用修改");
+      next = changed;
+      return { ...item, decision: "approved" };
+    } catch (error) {
+      failures.push({ index, reason: error instanceof Error ? error.message : String(error) });
+      return { ...item, decision: "rejected" };
+    }
+  });
+  return {
+    data: { ...next, proposals: next.proposals!.map(item => item === proposal
+      ? { ...item, changes, status: "已处理" as const, decidedAt: ctx.now, decidedBy: ctx.by } : item) },
+    failures,
+  };
 }
 
 export function restore(data: AppData9, id: string, ctx: Context) {

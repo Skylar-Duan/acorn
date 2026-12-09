@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { addDays, todayYMD } from "../../src/core/dates";
 import { newTask9 } from "../../src/core/v9/model9";
 import { demoData, loadDevData } from "../../src/v2/devData";
-import { needsAction, RULES } from "../../src/v2/recommend";
+import { needId, needsAction, RULES } from "../../src/v2/needs";
 import { capture, plan, todayLists } from "../../src/v2/select";
 import { createStore9, devStorage, STORAGE_KEY } from "../../src/v2/store9";
 
@@ -21,7 +21,7 @@ describe("C1 列表", () => {
     expect(ids(lists.todo)).toContain("home");
     expect(ids(lists.todo)).not.toContain("due");
     expect(ids(lists.done).sort()).toEqual(["done", "done2"]);
-    expect(needsAction(base, today, now).map(n => n.task.id)).toContain("late");
+    expect(needsAction(base, today, now).map(needId)).toContain("late");
   });
 
   it("规划包含继承项目的子任务，母任务也在时只列母任务，等待中排最后", () => {
@@ -47,8 +47,8 @@ describe("C1 列表", () => {
 describe("C1 需要处理", () => {
   it("四类按优先级出现，跨类重叠只显示优先的一项", () => {
     const result = needsAction(base, today, now);
-    expect(result.map(n => [n.kind, n.task.id])).toEqual([
-      ["late", "late"], ["due", "due"], ["unlocked", "handoff"], ["review", "review"], ["review", "report2"],
+    expect(result.map(n => [n.kind, needId(n)])).toEqual([
+      ["review", "review"], ["review", "report2"], ["due", "due"], ["late", "late"], ["unlocked", "handoff"],
     ]);
     const deny = { ...base, tasks: base.tasks.map(t => {
       if (t.id === "late") return { ...t, scheduledOn: today };
@@ -60,12 +60,12 @@ describe("C1 需要处理", () => {
     expect(needsAction(deny, today, now)).toEqual([]);
   });
 
-  it("数量封顶，稍后只影响此任务此类型当天的推荐", () => {
+  it("全部显示，稍后只影响同一任务同种提醒两天", () => {
     const large = { ...base, tasks: [...base.tasks, ...Array.from({ length: 8 }, (_, i) =>
       newTask9({ id: "late" + i, title: "昨天", scheduledOn: addDays(today, -1) }))] };
-    expect(needsAction(large, today, now)).toHaveLength(RULES.maxItems);
+    expect(needsAction(large, today, now)).toHaveLength(13);
     expect(needsAction(base, today, now, { "unlocked:handoff": today }).map(n => n.kind)).not.toContain("unlocked");
-    expect(needsAction(base, today, now, { "unlocked:handoff": addDays(today, -1) }).map(n => n.kind)).toContain("unlocked");
+    expect(needsAction(base, today, now, { "unlocked:handoff": addDays(today, -1) }).map(n => n.kind)).not.toContain("unlocked");
   });
 });
 

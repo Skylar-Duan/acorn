@@ -1,5 +1,5 @@
 import { addDays, dayOfWeek, diffDays, fromYMD, pad2, toYMD, weekStart } from "../../core/dates";
-import { firstOccurrence, nextOccurrence } from "../../core/recur";
+import { firstOccurrence, isFixedRepeat, nextOccurrence } from "../../core/v9/repeat9";
 import type { TaskIndex } from "../../core/v9/derive";
 import type { Task9 } from "../../core/v9/model9";
 
@@ -45,6 +45,7 @@ export function calendarEntries(tasks: Task9[], index: TaskIndex, start: string,
       byDay.set(day, entries);
     };
     if (anchor) add(anchor);
+    if (rule && !isFixedRepeat(rule)) continue;
     if (!rule) {
       if (habit) for (let day = anchor && anchor > start ? anchor : start; day <= end; day = addDays(day, 1)) {
         if (day !== anchor) add(day);
@@ -52,14 +53,14 @@ export function calendarEntries(tasks: Task9[], index: TaskIndex, start: string,
       continue;
     }
     if (anchor && anchor >= end) continue;
-    let day: string;
+    let day: string | undefined;
     if (anchor && rule.kind === "daily") {
       const every = Math.max(1, rule.every);
       day = addDays(anchor, Math.max(1, Math.ceil(diffDays(anchor, start) / every)) * every);
     } else {
       day = anchor && anchor >= start ? nextOccurrence(rule, anchor) : firstOccurrence(rule, start);
     }
-    while (day <= end) {
+    while (day && day <= end) {
       add(day);
       day = nextOccurrence(rule, day);
     }

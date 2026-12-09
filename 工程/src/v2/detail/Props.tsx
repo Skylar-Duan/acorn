@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from "react";
+import { weeklyProgress } from "../../core/v9/repeat9";
 import { fromYMD } from "../../core/dates";
-import type { RepeatRule } from "../../core/model";
+import type { RepeatRule9 } from "../../core/v9/model9";
 import type { TaskIndex } from "../../core/v9/derive";
 import type { Task9 } from "../../core/v9/model9";
 import { activeProjects } from "../select";
@@ -11,7 +12,7 @@ import { ProjectPicker } from "../ui/ProjectPicker";
 import { ProjectDot } from "../ui/Row";
 
 const priorities = ["无", "低", "中", "高"];
-const repeatLabels = { daily: "每天", weekly: "每周", monthly: "每月", workday: "工作日" };
+const repeatLabels = { daily: "每天", weekly: "每周", monthly: "每月", workday: "工作日", weeklyTimes: "每周 N 次" };
 const weekdays = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
 const EMPTY = "无";
 
@@ -85,12 +86,13 @@ export function Props({ task, index, today }: { task: Task9; index: TaskIndex; t
           const requester = toggle(task.requester ?? [], person.id);
           update(task.id, { requester: requester.length ? requester : null });
         }} />{person.name}</label>)))}
-    {field("重复", task.repeat && repeatText(task.repeat), <RepeatPicker current={task.repeat} close={close}
+    {field("重复", task.repeat && (weeklyProgress(task, today)?.text ?? repeatText(task.repeat)), <RepeatPicker current={task.repeat} close={close}
       day={task.scheduledOn ?? today} save={repeat => { update(task.id, { repeat }); close(); }} />)}
   </div>;
 }
 
-function repeatText(rule: RepeatRule) {
+function repeatText(rule: RepeatRule9) {
+  if (rule.kind === "weeklyTimes") return `每周 ${rule.times} 次`;
   if (rule.kind === "weekly") return "每周" + rule.days.map(day => weekdays[day]?.slice(1)).join("、");
   if (rule.kind === "monthly") return "每月 " + rule.day + " 日";
   if (rule.kind === "daily" && rule.every > 1) return "每 " + rule.every + " 天";
@@ -98,13 +100,13 @@ function repeatText(rule: RepeatRule) {
 }
 
 function RepeatPicker({ current, day, close, save }: {
-  current?: RepeatRule; day: string; close(): void; save(rule: RepeatRule | null): void;
+  current?: RepeatRule9; day: string; close(): void; save(rule: RepeatRule9 | null): void;
 }) {
   const [draft, setDraft] = useState(current);
   const base = fromYMD(day);
-  const rules: RepeatRule[] = [
+  const rules: RepeatRule9[] = [
     { kind: "daily", every: 1 }, { kind: "weekly", days: [base.getDay()] },
-    { kind: "monthly", day: base.getDate() }, { kind: "workday" },
+    { kind: "monthly", day: base.getDate() }, { kind: "workday" }, { kind: "weeklyTimes", times: 1 },
   ];
   return <Picker label="重复" close={close}>
     <div className="v2-quickdates">
@@ -113,6 +115,9 @@ function RepeatPicker({ current, day, close, save }: {
         onClick={() => setDraft(current?.kind === rule.kind ? current : rule)}>{repeatLabels[rule.kind]}</button>)}
     </div>
     {draft && <form className="v2-repeat" onSubmit={e => { e.preventDefault(); save(draft); }}>
+      {draft.kind === "weeklyTimes" && <select aria-label="每周 N 次" value={draft.times} onChange={e => setDraft({ ...draft, times: Number(e.target.value) })}>
+        {[1, 2, 3, 4, 5, 6, 7].map(n => <option key={n}>{n}</option>)}
+      </select>}
       {draft.kind === "daily" && <label>每 <input type="number" aria-label="每天" min={1} required value={draft.every || ""}
         onChange={e => setDraft({ ...draft, every: Number(e.target.value) })} /> 天</label>}
       {draft.kind === "monthly" && <label>每月 <input type="number" aria-label="每月" min={1} max={31} required value={draft.day || ""}

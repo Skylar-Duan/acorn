@@ -3,7 +3,7 @@ import { imageCloudEnabled, mergeImageSync } from "../imageLibrary.ts";
 import { pruneGraveyard } from "../model.ts";
 import type { FocusSession, TaskImage } from "../model.ts";
 import { DATA_VERSION_9 } from "./model9.ts";
-import type { AppData9, Entry, Task9 } from "./model9.ts";
+import type { AppData9, Entry, Proposal9, Task9 } from "./model9.ts";
 
 type Stamped = { id: string; updatedAt: string };
 type Graves = ReadonlySet<string>;
@@ -66,6 +66,16 @@ function restoreImages(winner: Task9, left: Task9 | undefined, right: Task9 | un
   return projected.length ? { ...rest, images: projected } : rest;
 }
 
+function mergeProposals(local: Proposal9[], remote: Proposal9[]) {
+  const proposals = new Map<string, Proposal9>();
+  for (const item of [...local, ...remote]) {
+    const previous = proposals.get(item.id);
+    if (!previous || (item.status === "已处理" && (previous.status !== "已处理" ||
+      (item.decidedAt ?? item.at) < (previous.decidedAt ?? previous.at)))) proposals.set(item.id, item);
+  }
+  return [...proposals.values()];
+}
+
 export function mergeData9(local: AppData9, remote: AppData9, now: number | string = Date.now()) {
   const graveyard = pruneGraveyard([...local.graveyard, ...remote.graveyard], typeof now === "string" ? Date.parse(now) : now);
   const graves = new Set(graveyard.map(g => g.id));
@@ -82,6 +92,10 @@ export function mergeData9(local: AppData9, remote: AppData9, now: number | stri
       const { timeline: _, ...rest } = winner;
       next = timeline.length ? { ...rest, timeline } : rest;
     }
+    if (winner.repeat?.kind === "weeklyTimes") {
+      const checkIns = [...new Set([...(left?.checkIns ?? []), ...(right?.checkIns ?? [])])].sort();
+      if (checkIns.length && JSON.stringify(checkIns) !== JSON.stringify(winner.checkIns)) next = { ...next, checkIns };
+    }
     return restoreImages(next, left, right, local.imageSync, remote.imageSync, imageSync);
   });
   const final = new Set(tasks.map(t => t.id));
@@ -94,6 +108,7 @@ export function mergeData9(local: AppData9, remote: AppData9, now: number | stri
     ...remote, ...local,
     version: Math.max(local.version, remote.version, DATA_VERSION_9),
     tasks,
+    ...(local.proposals || remote.proposals ? { proposals: mergeProposals(local.proposals ?? [], remote.proposals ?? []) } : {}),
     projects: mergeRecords(local.projects, remote.projects, updated, graves),
     people: mergeRecords(local.people, remote.people, updated, graves),
     sessions: mergeSessions(local.sessions, remote.sessions),

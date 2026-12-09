@@ -12,7 +12,7 @@ import { Detail } from "./detail/Detail";
 import { Capture } from "./pages/Capture";
 import { Plan } from "./pages/Plan";
 import { Today } from "./pages/Today";
-import { needsAction } from "./recommend";
+import { needsAction } from "./needs";
 import { ProjectPage } from "./project/ProjectPage";
 import { activeProjects, capture, plan, todayLists } from "./select";
 import { projectRoots, unfinished } from "./selectProject";

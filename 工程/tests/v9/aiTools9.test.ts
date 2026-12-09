@@ -76,11 +76,13 @@ describe("v9 AI 工具", () => {
     expect(done("update_tasks", { updates: [{ id: "a", after: ["p"] }] }, data).result.error).toContain("母任务");
     expect(data.tasks[1].scheduledOn).toBeUndefined();
   });
-  it("提案不改数据，新建项目和任务改名等待确认，AI 无法调用验收", () => {
-    const result = done("propose_changes", { changes: [{ op: "create_project", value: "新项目", ids: ["p"] }, { op: "retitle", id: "a", value: "新标题" }] });
+  it("提案入账，新建项目和任务改名等待确认，AI 无法调用验收", () => {
+    const base = book();
+    const result = done("propose_changes", { changes: [{ op: "create_project", value: "新项目", ids: ["p"] }, { op: "retitle", id: "a", value: "新标题" }] }, base);
     expect(result.proposal?.status).toBe("待确认");
     expect(result.proposal?.changes).toHaveLength(2);
-    expect(result).not.toHaveProperty("data");
+    expect(result.data?.proposals).toEqual([result.proposal]);
+    expect(result.data?.tasks).toBe(base.tasks);
     expect(done("review", { id: "a" }).result).toHaveProperty("error");
   });
 });

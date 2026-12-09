@@ -1,7 +1,7 @@
 import { isPlausibleYMD, todayYMD } from "../dates.ts";
 import { newId } from "../model.ts";
 import { buildIndex, cleared } from "./derive.ts";
-import type { AppData9, Task9 } from "./model9.ts";
+import type { AppData9, Proposal9, ProposalChange9, RepeatRule9, Task9 } from "./model9.ts";
 import { addAfter, addEntry, createTask, moveTask, removeAfter, submitForReview, updateTask } from "./ops.ts";
 import type { Context, TaskPatch } from "./ops.ts";
 
@@ -10,14 +10,7 @@ import type { Context, TaskPatch } from "./ops.ts";
 export const INSTRUCTIONS_9 = "这是用户在「橡果」里的个人待办账本。读取随意；新建任务、改日期 / 优先级 / 项目 / 前后关系、加子任务、写评论和进度可以直接做，每次调用在橡果里算一步、用户可撤销。新建任务时，在这件任务的动态里记一条来由，说明为什么建、从哪来。完成、放弃、删除、改标题、新建项目必须用 acorn_propose_changes 交用户确认。**收尾规则**：只要你为某件任务读了内容、动手做了事，结束前必须写回——用 acorn_add_comment 记下做了什么、结果、还差什么；有验收人就用 acorn_submit_for_review 提交验收，没有就提议完成。没写回，这件事就不算处理完。日期一律 YYYY-MM-DD，钟点 HH:mm。";
 
 type Args = Record<string, unknown>;
-type Change = {
-  op: "complete" | "drop" | "delete" | "retitle" | "create_project";
-  id?: string;
-  value?: string;
-  ids?: string[];
-  reason?: string;
-};
-export type Proposal9 = { id: string; by: string; at: string; summary: string; changes: Change[]; status: "待确认" };
+export type { Proposal9 } from "./model9.ts";
 type ToolResult = { data?: AppData9; result: Record<string, unknown>; proposal?: Proposal9 };
 
 function invalid(message: string): never { throw new Error(message); }
@@ -49,6 +42,21 @@ function count(value: unknown, defaults: number, min: number, max: number) {
   if (value === undefined) return defaults;
   if (typeof value !== "number" || !Number.isSafeInteger(value) || value < min) invalid("分页参数需要有效整数");
   return Math.min(max, value);
+}
+
+function repeat(value: unknown): RepeatRule9 | null {
+  if (value === null) return null;
+  const rule = object(value);
+  const inRange = (n: unknown, min: number, max: number): n is number =>
+    typeof n === "number" && Number.isSafeInteger(n) && n >= min && n <= max;
+  if (rule.kind === "weeklyTimes" && inRange(rule.times, 1, 7)) return { kind: rule.kind, times: rule.times };
+  if (rule.kind === "daily" && inRange(rule.every, 1, Number.MAX_SAFE_INTEGER)) return { kind: rule.kind, every: rule.every };
+  if (rule.kind === "monthly" && inRange(rule.day, 1, 31)) return { kind: rule.kind, day: rule.day };
+  if (rule.kind === "weekly" && Array.isArray(rule.days) && rule.days.length && rule.days.every(n => inRange(n, 0, 6))) {
+    return { kind: rule.kind, days: [...new Set<number>(rule.days)] };
+  }
+  if (rule.kind === "workday") return { kind: rule.kind };
+  return invalid("repeat 规则无效");
 }
 
 export function runTool9(data: AppData9, tool: string, args: unknown, ctx: Context): ToolResult {
@@ -132,6 +140,7 @@ export function runTool9(data: AppData9, tool: string, args: unknown, ctx: Conte
         if (row.sequential !== null && typeof row.sequential !== "boolean") invalid("sequential 需要布尔值");
         patch.sequential = row.sequential;
       }
+      if ("repeat" in row) patch.repeat = repeat(row.repeat);
       return patch;
     };
     const visible = (workspace: unknown) => {
@@ -274,8 +283,14 @@ export function runTool9(data: AppData9, tool: string, args: unknown, ctx: Conte
         if (next === data) invalid("任务需要指定验收人，且尚未完成、放弃或提交验收");
         return outcome(next, [task.id]);
       }
+      case "acorn_proposal_status": {
+        const id = string(a.proposalId ?? a.id, "proposalId");
+        const proposal = data.proposals?.find(item => item.id === id && item.by === ctx.by);
+        if (!proposal) return invalid("找不到提议");
+        return { result: { ...proposal, proposalId: id } };
+      }
       case "acorn_propose_changes": {
-        const changes = items(a.changes, "changes", 200).map((row): Change => {
+        const changes = items(a.changes, "changes", 200).map((row): ProposalChange9 => {
           const op = row.op;
           const reason = optionalString(row.reason, "reason") ?? undefined;
           if (op === "create_project") {
@@ -287,12 +302,12 @@ export function runTool9(data: AppData9, tool: string, args: unknown, ctx: Conte
           }
           if (op !== "complete" && op !== "drop" && op !== "delete" && op !== "retitle") invalid("不认识这个确认操作");
           const task = find(data, row.id, true);
-          return { op, id: task.id, ...(op === "retitle" ? { value: string(row.value, "新标题") } : {}), ...(reason ? { reason } : {}) };
+          return { op, id: task.id, title: task.title, ...(op === "retitle" ? { value: string(row.value, "新标题") } : {}), ...(reason ? { reason } : {}) };
         });
         const proposal: Proposal9 = {
           id: newId(), by: ctx.by, at: ctx.now, summary: optionalString(a.summary, "summary") ?? "整理任务", changes, status: "待确认",
         };
-        return { proposal, result: { proposalId: proposal.id, status: proposal.status } };
+        return { proposal, data: { ...data, proposals: [...(data.proposals ?? []), proposal] }, result: { proposalId: proposal.id, status: proposal.status } };
       }
       default:
         return { result: { error: "不支持该工具" } };

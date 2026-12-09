@@ -1,6 +1,8 @@
 import { Fragment, useState } from "react";
 import type { TaskIndex } from "../../core/v9/derive";
-import { type Need } from "../recommend";
+import { needId, needReason, type Need } from "../needs";
+import { proposalText } from "../proposalText";
+import { decideProposal } from "../../core/v9/ops";
 import type { todayLists } from "../select";
 import { useV2 } from "../store9";
 import { dayLabel, weekday } from "../ui/Picker";
@@ -19,7 +21,8 @@ export function Today({ index, today, clock, lists, needs, count }: {
     <div className="v2-body"><div className="v2-col">
       {needs.length > 0 && <section className="v2-need">
         <h2 className="v2-gh">需要处理 <span>{needs.length}</span></h2>
-        {needs.map(need => <NeedRow key={need.task.id} {...{ need, index, today }} />)}
+        {needs.map(need => need.kind === "approval" ? <ProposalRow key={needId(need)} need={need} today={today} /> :
+          <NeedRow key={needId(need)} {...{ need, index, today }} />)}
       </section>}
       {schedule.length > 0 && <section>
         <h2 className="v2-gh">日程 <span>{schedule.length}</span></h2>
@@ -45,6 +48,26 @@ export function Today({ index, today, clock, lists, needs, count }: {
   </>;
 }
 
+function ProposalRow({ need, today }: { need: Extract<Need, { kind: "approval" }>; today: string }) {
+  const data = useV2(s => s.data);
+  const change = useV2(s => s.change);
+  const dismiss = useV2(s => s.dismiss);
+  const now = useV2(s => s.now);
+  const { proposal } = need;
+  const [indexes, set] = useState(() => proposal.changes.map((_, i) => i));
+  return <div className="v2-row">
+    <div><strong>{proposal.summary}</strong><div className="v2-why">{needReason(need, now(), data.people)}</div>
+      {proposal.changes.map((item, i) => <label key={i} style={{ display: "block" }}>
+        <input type="checkbox" checked={indexes.includes(i)} onChange={e => set(e.target.checked ? [...indexes, i] : indexes.filter(n => n !== i))} />
+        {proposalText(item, data)}
+      </label>)}
+    </div>
+    {actionButton([indexes.length ? `批准 ${indexes.length} 项` : "", indexes.length < proposal.changes.length ? `拒绝 ${proposal.changes.length - indexes.length} 项` : ""].filter(Boolean).join(" · "),
+      () => change((current, ctx) => decideProposal(current, proposal.id, indexes, ctx).data), true)}
+    {actionButton("稍后", () => dismiss("approval", proposal.id, today))}
+  </div>;
+}
+
 function clockRange(start: string, duration?: number) {
   if (!duration) return start;
   const [hour, minute] = start.split(":").map(Number);
@@ -53,27 +76,24 @@ function clockRange(start: string, duration?: number) {
   return `${start}–${format(Math.floor(end / 60) % 24)}:${format(end % 60)}`;
 }
 
-function NeedRow({ need: { task, kind }, today, index }: { need: Need; today: string; index: TaskIndex }) {
+function NeedRow({ need: { task, kind }, today, index }: { need: Exclude<Need, { kind: "approval" }>; today: string; index: TaskIndex }) {
   const { schedule } = useActions();
   const update = useV2(s => s.updateTask);
   const start = useV2(s => s.start);
   const dismiss = useV2(s => s.dismiss);
   const open = useV2(s => s.openTask);
-  const labels = {
-    late: task.scheduledOn ? `原定 ${dayLabel(task.scheduledOn)}` : "",
-    due: task.due ? `截止 ${dayLabel(task.due)} · 未安排` : "",
-    unlocked: "前置任务已完成",
-    review: "待验收",
-  };
+  const now = useV2(s => s.now);
+  const reason = needReason({ task, kind }, now(), []);
   const todayAction = (label: string) => actionButton(label, () => update(task.id, { scheduledOn: today }), true);
   const arrange = (label: string) => actionButton(label, () => schedule(task));
   return <Row {...{ task, today, index }} actions={<>
-    <span className={`v2-why${task.due && task.due < today && kind === "due" ? " v2-red" : ""}`}>{labels[kind]}</span>
+    <span className={`v2-why${task.due && task.due < today && kind === "due" ? " v2-red" : ""}`}>{reason}</span>
     {kind === "late" && <>{todayAction("安排到今天")}{arrange("改期…")}
       {actionButton("放回规划", () => update(task.id, { scheduledOn: null, scheduledTime: null }))}</>}
     {kind === "due" && <>{todayAction("安排到今天")}{arrange("安排…")}</>}
     {kind === "unlocked" && <>{actionButton("开始", () => start(task.id), true)}{arrange("安排…")}
       {actionButton("稍后", () => dismiss("unlocked", task.id, today))}</>}
+    {kind === "stale" && <>{arrange("安排…")}{actionButton("放回规划", () => update(task.id, { projectId: "project:personal" }))}</>}
     {kind === "review" && actionButton("查看", () => open(task.id), true)}
   </>} />;
 }

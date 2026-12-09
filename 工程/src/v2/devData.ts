@@ -3,6 +3,8 @@ import type { AppData } from "../core/model";
 import { migrate8to9 } from "../core/v9/migrate8to9";
 import { defaultData9, newEntry, newTask9, type AppData9, type Project, type Task9 } from "../core/v9/model9";
 
+import { extendDemoC4 } from "./demoC4";
+
 export type DevSource = "demo" | "synthetic";
 
 export function demoData(now = new Date()): AppData9 {
@@ -86,7 +88,7 @@ export function demoData(now = new Date()): AppData9 {
   };
 }
 
-export async function loadDevData(source: DevSource, now = new Date()) {
+export async function loadDevData(source: DevSource, now = new Date(), c4 = false) {
   if (source === "demo") {
     const data = demoData(now);
     const today = todayYMD(now);
@@ -112,9 +114,10 @@ export async function loadDevData(source: DevSource, now = new Date()) {
       { title: "月末归档", projectId: "company", scheduledOn: monthEnd },
       { title: "整理月初行程", projectId: "acorn", scheduledOn: addDays(monthEnd, 1), scheduledTime: "09:00" },
     ];
-    return { ...data, tasks: [...data.tasks, ...rows.map((row, i) => newTask9({
+    const demo: AppData9 = { ...data, tasks: [...data.tasks, ...rows.map((row, i) => newTask9({
       id: "calendar-" + i, order: data.tasks.length + i, createdAt: at, updatedAt: at, ...row,
     }))] };
+    return c4 ? extendDemoC4(demo, now) : demo;
   }
   const { default: synthetic } = await import("../../tests/fixtures/v8-synthetic.json");
   return migrate8to9(synthetic as unknown as AppData, { now: now.toISOString(), projectize: "numbered" }).data;

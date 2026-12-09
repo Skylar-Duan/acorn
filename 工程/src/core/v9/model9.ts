@@ -2,6 +2,7 @@ import { defaultSettings, newId } from "../model.ts";
 import type { FocusSession, ImageSyncState, Profile, RepeatRule, Settings, TaskImage, Tombstone } from "../model.ts";
 
 export const DATA_VERSION_9 = 9;
+export type RepeatRule9 = RepeatRule | { kind: "weeklyTimes"; times: number };
 export type Priority = 0 | 1 | 2 | 3;
 export type Status = "todo" | "doing" | "review" | "done" | "dropped";
 
@@ -24,7 +25,7 @@ export interface Task9 {
   due?: string;
   reminder?: string;
   priority?: Priority;
-  repeat?: RepeatRule;
+  repeat?: RepeatRule9;
   checkIns?: string[];
   requester?: string[];
   owner?: string;
@@ -84,6 +85,27 @@ export interface Project {
   [unknown: string]: unknown;
 }
 
+export type ProposalChange9 = {
+  op: "complete" | "drop" | "delete" | "retitle" | "create_project";
+  id?: string;
+  title?: string;
+  value?: string;
+  ids?: string[];
+  reason?: string;
+  decision?: "approved" | "rejected";
+};
+
+export type Proposal9 = {
+  id: string;
+  by: string;
+  at: string;
+  summary: string;
+  changes: ProposalChange9[];
+  status: "待确认" | "已处理";
+  decidedAt?: string;
+  decidedBy?: string;
+};
+
 export interface AppData9 {
   // 合并也接受未来格式，保留其版本号。
   version: number;
@@ -93,6 +115,7 @@ export interface AppData9 {
   sessions: FocusSession[];
   settings: Settings;
   graveyard: Tombstone[];
+  proposals?: Proposal9[];
   profiles?: Record<string, Profile>;
   imageSync?: Record<string, ImageSyncState>;
   [unknown: string]: unknown;

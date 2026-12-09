@@ -4,6 +4,7 @@ import type { TaskIndex } from "../../core/v9/derive";
 import type { Project, Task9 } from "../../core/v9/model9";
 import { useV2 } from "../store9";
 import { Check } from "./Check";
+import { weeklyProgress } from "../../core/v9/repeat9";
 import { dayLabel } from "./Picker";
 
 type UIActions = {
@@ -56,6 +57,7 @@ export function Row({ task, index, today, time, actions, drag, prefix, compact, 
   const steps = ai?.steps;
   const finished = steps?.filter(step => step.done).length ?? 0;
   const aiName = data.people.find(p => p.id === ai?.by)?.name ?? ai?.by.slice(3);
+  const weekly = weeklyProgress(task, today);
   const overdue = !!task.due && task.due < today && state !== "done";
   return <div className={`v2-row v2-${state}${drag?.marker ? " v2-drop-" + drag.marker : ""}${card ? " v2-board-card" : ""}${active ? " v2-selected" : ""}`}
     style={style} data-unselectable={calendarCheck?.ghost || undefined} data-ghost={calendarCheck?.ghost || undefined} data-task={task.id} onClick={click}
@@ -86,6 +88,7 @@ export function Row({ task, index, today, time, actions, drag, prefix, compact, 
     </button>
     {actions ? <div className="v2-row-actions" onClick={event => event.stopPropagation()}>{actions}</div> :
       <div className="v2-props">
+        {weekly && <span className="v2-bd">{weekly.text}</span>}
         {!compact && <>{task.due && <span className={`v2-bd ${overdue ? "v2-red" : ""}`}>截止 {dayLabel(task.due)}</span>}
         {blockers.length > 0 && <span className="v2-bd">等待中 · 前置任务 {prerequisites.size - blockers.length}/{prerequisites.size}</span>}
         {ai && <span className="v2-bd v2-ai">{aiName}{steps?.length ? ` · ${finished}/${steps.length}` : ""}</span>}

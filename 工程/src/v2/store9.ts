@@ -1,12 +1,12 @@
 import { createContext, useContext } from "react";
 import { useStore } from "zustand";
 import { createStore } from "zustand/vanilla";
-import { todayYMD } from "../core/dates";
+import { addDays, todayYMD } from "../core/dates";
 import { buildIndex, unlockedBy } from "../core/v9/derive";
 import type { AppData9, Task9 } from "../core/v9/model9";
 import * as ops from "../core/v9/ops";
 import type { DevSource } from "./devData";
-import { dismissalKey, type Dismissed, type NeedKind } from "./recommend";
+import { dismissalKey, type Dismissed, type NeedKind } from "./needs";
 import { plan } from "./select";
 import type { CalendarView } from "./calendar/calendarModel";
 import { runBatch, type BatchAction } from "./select/Selection";
@@ -92,7 +92,7 @@ type State = {
   notify(text: string): void;
   projectPrefs(id: string, patch: ProjectPrefs): void;
   toggleTree(id: string, collapsed: boolean): void;
-  dismiss(kind: NeedKind, id: string, today: string): void;
+  dismiss(kind: NeedKind, id: string, today: string, undoable?: boolean): void;
   closeNext(id?: string): void;
   clearToast(): void;
 };
@@ -151,6 +151,7 @@ export function createStore9(
         toast: text ? { text, undo: true } : undefined });
       return true;
     };
+    const prefHistory = new WeakMap<AppData9, { before: Dismissed; after: Dismissed }>();
     const savePrefs = (prefs: Preferences) => {
       try {
         storage.savePrefs?.(prefs, get().data);
@@ -235,17 +236,23 @@ export function createStore9(
       undo() {
         const { data, past, future } = get();
         const previous = past[past.length - 1];
-        if (previous && persist(previous)) set({
+        if (!previous || !persist(previous)) return;
+        set({
           data: previous, past: past.slice(0, -1), future: [data, ...future.slice(0, 99)],
           nextUp: undefined, toast: undefined,
         });
+        const preference = prefHistory.get(data);
+        if (preference) savePrefs({ ...get().prefs, dismissed: preference.before });
       },
       redo() {
         const { data, past, future } = get();
         const next = future[0];
-        if (next && persist(next)) set({
+        if (!next || !persist(next)) return;
+        set({
           data: next, past: [...past.slice(-99), data], future: future.slice(1), nextUp: undefined, toast: undefined,
         });
+        const preference = prefHistory.get(next);
+        if (preference) savePrefs({ ...get().prefs, dismissed: preference.after });
       },
       movePlan: (id, target, after, project) => commit(reorder(get().data, id, target, after, context(), project)),
       change: operation => commit(operation(get().data, context())),
@@ -258,10 +265,18 @@ export function createStore9(
         const { prefs } = get();
         savePrefs({ ...prefs, collapsed: { ...prefs.collapsed, [id]: collapsed } });
       },
-      dismiss(kind, id, today = todayYMD(now())) {
+      dismiss(kind, id, today = todayYMD(now()), undoable = false) {
         const prefs = get().prefs;
-        const dismissed = Object.fromEntries(Object.entries(prefs.dismissed).filter(([, day]) => day === today));
-        savePrefs({ ...prefs, dismissed: { ...dismissed, [dismissalKey(kind, id)]: today } });
+        const dismissed = Object.fromEntries(Object.entries(prefs.dismissed).filter(([, day]) => day > addDays(today, -2)));
+        const next = { ...prefs, dismissed: { ...dismissed, [dismissalKey(kind, id)]: today } };
+        if (undoable) {
+          const current = get();
+          const checkpoint = { ...current.data };
+          if (!commit(checkpoint)) return;
+          prefHistory.set(checkpoint, { before: prefs.dismissed, after: next.dismissed });
+          set({ toast: { text: "稍后", undo: true } });
+        }
+        savePrefs(next);
       },
       closeNext(id) {
         const card = get().nextUp;
