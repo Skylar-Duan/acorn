@@ -6,7 +6,9 @@
 # 只有新实现才会有的东西（PackageInstaller 的类型描述符、结果广播的 action、状态码名字表）。
 import struct, sys, zipfile
 
-WANT = ["Lapp/tauri/opener/OpenerPlugin;", "Lcom/cdpandas/acorn/InstallPlugin;"]
+# 1.17.2 起：安卓「导出」走系统保存对话框，靠 dialog 插件 + fs 插件（C5a 新加 tauri-plugin-fs，仅安卓）
+WANT = ["Lapp/tauri/opener/OpenerPlugin;", "Lcom/cdpandas/acorn/InstallPlugin;",
+        "Lapp/tauri/dialog/DialogPlugin;", "Lcom/plugin/fs/FsPlugin;"]
 
 WANT_STRINGS = [
     # 主路真的编进去了：会话 API 被引用到，类型描述符就一定在字符串表里
