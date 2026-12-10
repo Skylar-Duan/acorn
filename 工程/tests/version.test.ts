@@ -29,7 +29,12 @@ describe("号码从哪来", () => {
   });
 
   it("第一位三端共用（v1 → v2 一起跳，一个大版本一份验收单）", () => {
-    const majors = new Set(Object.values(table.public).map((v) => v.split(".")[0]));
+    // 2026-12-10：桌面、安卓跳到 2.0.0；网页版按用户定的「暂不开放」仍走开发中门、不发版，号可以落后，
+    // 但门必须还在（vite.config 的 webDevelopmentGate）。网页版重新开放时三端第一位必须一致。
+    const { readFileSync } = require("node:fs") as typeof import("node:fs");
+    const gated = readFileSync("vite.config.ts", "utf8").includes("web-development.ts");
+    const ends = Object.entries(table.public).filter(([end]) => !(gated && end === "web"));
+    const majors = new Set(ends.map(([, v]) => v.split(".")[0]));
     expect(majors.size).toBe(1);
   });
 
