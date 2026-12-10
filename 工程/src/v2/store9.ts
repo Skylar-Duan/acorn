@@ -88,7 +88,7 @@ type State = {
   undo(): void;
   redo(): void;
   movePlan(id: string, targetId: string, after: boolean, project?: string): boolean;
-  change(operation: (data: AppData9, context: ops.Context) => AppData9): boolean;
+  change(operation: (data: AppData9, context: ops.Context) => AppData9, text?: string): boolean;
   notify(text: string): void;
   /** 同步 / 从云端覆盖回来的整份账本。整份换掉后撤销栈必须清空：不清的话一按撤销就把旧的整份写回去 */
   replaceData(data: AppData9, opts?: { persist?: boolean }): void;
@@ -257,7 +257,7 @@ export function createStore9(
         if (preference) savePrefs({ ...get().prefs, dismissed: preference.after });
       },
       movePlan: (id, target, after, project) => commit(reorder(get().data, id, target, after, context(), project)),
-      change: operation => commit(operation(get().data, context())),
+      change: (operation, text) => commit(operation(get().data, context()), text),
       notify: text => set({ toast: { text, undo: false } }),
       replaceData(data, opts) {
         if (data === get().data) return;

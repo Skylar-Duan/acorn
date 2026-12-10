@@ -2,7 +2,8 @@
 // 桌面与网页用电脑界面，安卓用手机界面——按构建目标定，不看窗口宽度（spec §2.1）。
 import { createRoot } from "react-dom/client";
 import { useState } from "react";
-import { isMobile } from "../../core/platform";
+import { isDesktopShell, isMobile } from "../../core/platform";
+import { initAiBridge9 } from "./aiBridge9";
 import * as persist from "../../core/persist";
 import { downloadTextFile } from "../../core/persist";
 import { toJsonFile } from "../../core/transfer";
@@ -93,6 +94,8 @@ export async function mount9(root = createRoot(document.getElementById("root")!)
     transport: () => (session ? httpTransport(session) : null),
   });
   if (session) void sync.syncNow();
+  // 本机 AI 读写只在电脑上（Rust 侧只在桌面编）
+  if (isDesktopShell) void initAiBridge9({ store, snapshot: () => persist.snapshotBackup("pre-ai") });
   window.setInterval(() => { if (session) void sync?.syncNow(); }, 5 * 60 * 1000);
   window.addEventListener("online", () => { if (session) void sync?.syncNow(); });
   // 新账本（本机原来没有）也落一次盘，免得下次启动又当成新设备

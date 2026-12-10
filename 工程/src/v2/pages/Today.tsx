@@ -50,21 +50,48 @@ export function Today({ index, today, clock, lists, needs, count }: {
 
 function ProposalRow({ need, today }: { need: Extract<Need, { kind: "approval" }>; today: string }) {
   const data = useV2(s => s.data);
-  const change = useV2(s => s.change);
   const dismiss = useV2(s => s.dismiss);
   const now = useV2(s => s.now);
+  const [open, setOpen] = useState(false);
   const { proposal } = need;
-  const [indexes, set] = useState(() => proposal.changes.map((_, i) => i));
   return <div className="v2-row">
-    <div><strong>{proposal.summary}</strong><div className="v2-why">{needReason(need, now(), data.people)}</div>
-      {proposal.changes.map((item, i) => <label key={i} style={{ display: "block" }}>
-        <input type="checkbox" checked={indexes.includes(i)} onChange={e => set(e.target.checked ? [...indexes, i] : indexes.filter(n => n !== i))} />
-        {proposalText(item, data)}
-      </label>)}
-    </div>
-    {actionButton([indexes.length ? `批准 ${indexes.length} 项` : "", indexes.length < proposal.changes.length ? `拒绝 ${proposal.changes.length - indexes.length} 项` : ""].filter(Boolean).join(" · "),
-      () => change((current, ctx) => decideProposal(current, proposal.id, indexes, ctx).data), true)}
+    <button type="button" className="v2-proposal-open" onClick={() => setOpen(true)}>
+      <strong>{proposal.summary}</strong>
+      <span className="v2-why">{needReason(need, now(), data.people)} · {proposal.changes.length} 处修改</span>
+    </button>
+    {actionButton("查看", () => setOpen(true), true)}
     {actionButton("稍后", () => dismiss("approval", proposal.id, today))}
+    {open && <ProposalDialog proposal={proposal} onClose={() => setOpen(false)} />}
+  </div>;
+}
+
+/** 电脑上批准 AI 的提议：逐条勾选（默认全选）+ 理由，「批准所选」「全部拒绝」。点外面或 Esc 是稍后处理，不改任何东西 */
+export function ProposalDialog({ proposal, onClose }: { proposal: Extract<Need, { kind: "approval" }>["proposal"]; onClose(): void }) {
+  const data = useV2(s => s.data);
+  const change = useV2(s => s.change);
+  const [indexes, set] = useState(() => proposal.changes.map((_, i) => i));
+  const who = data.people.find(p => p.id === proposal.by)?.name ?? proposal.by;
+  const decide = (picked: number[]) => {
+    change((current, ctx) => decideProposal(current, proposal.id, picked, ctx).data, picked.length ? `已批准 ${picked.length} 处修改` : "已拒绝");
+    onClose();
+  };
+  return <div className="v2-dialog-layer" onMouseDown={e => { if (e.target === e.currentTarget) onClose(); }}
+    onKeyDown={e => { if (e.key === "Escape") { e.stopPropagation(); onClose(); } }}>
+    <div className="v2-dialog" role="dialog" aria-label={`${who} 想做 ${proposal.changes.length} 处修改`}>
+      <h2>{who} 想做 {proposal.changes.length} 处修改</h2>
+      <p className="v2-sub">{proposal.summary}</p>
+      <div className="v2-dialog-list">
+        {proposal.changes.map((item, i) => <label key={i} className="v2-dialog-item">
+          <input type="checkbox" checked={indexes.includes(i)} autoFocus={i === 0}
+            onChange={e => set(e.target.checked ? [...indexes, i].sort((a, b) => a - b) : indexes.filter(n => n !== i))} />
+          <span>{proposalText(item, data)}{item.reason && <span className="v2-why">{item.reason}</span>}</span>
+        </label>)}
+      </div>
+      <div className="v2-dialog-actions">
+        <button type="button" onClick={() => decide([])}>全部拒绝</button>
+        <button type="button" className="v2-primary" disabled={!indexes.length} onClick={() => decide(indexes)}>批准所选</button>
+      </div>
+    </div>
   </div>;
 }
 
