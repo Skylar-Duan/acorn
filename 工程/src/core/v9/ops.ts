@@ -3,7 +3,7 @@ import { isFixedRepeat, nextOccurrence } from "./repeat9.ts";
 import { pruneGraveyard } from "../model.ts";
 import { buildIndex, cleared } from "./derive.ts";
 import { newEntry, newProject, newTask9 } from "./model9.ts";
-import type { AppData9, Decision, Entry, Person, Project, ProposalChange9, Task9 } from "./model9.ts";
+import type { AppData9, Decision, Entry, Person, Project, ProjectPatch9, ProposalChange9, Task9 } from "./model9.ts";
 
 export type Context = { now: string; by: string };
 type Location = { parentId?: string | null; projectId?: string | null; beforeId?: string };
@@ -192,18 +192,58 @@ export function drop(data: AppData9, id: string, ctx: Context) {
   return edit(data, id, ctx, t => !live(t) || t.status === "dropped" ? t : system(transition(t, "dropped", ctx), ctx, "放弃"));
 }
 
+/** 把提议里的项目属性改动合到项目上；null 表示清掉这一项 */
+export function patchProject(project: Project, patch: ProjectPatch9 = {}): Project {
+  const next: Project = { ...project };
+  if ("code" in patch) {
+    if (patch.code) next.code = patch.code;
+    else delete next.code;
+  }
+  if (patch.color) next.color = patch.color;
+  if (typeof patch.order === "number") next.order = patch.order;
+  if ("workspace" in patch) {
+    const workspace = { ...(patch.workspace === null ? {} : project.workspace) };
+    for (const key of ["folder", "ai"] as const) {
+      if (!patch.workspace || !(key in patch.workspace)) continue;
+      const value = patch.workspace[key];
+      if (value == null) delete workspace[key];
+      else (workspace as Record<string, unknown>)[key] = value;
+    }
+    if (Object.keys(workspace).length) next.workspace = workspace;
+    else delete next.workspace;
+  }
+  return next;
+}
+
+function replaceProject(data: AppData9, id: string, next: Project, ctx: Context): AppData9 {
+  const old = data.projects.find(project => project.id === id)!;
+  if (sameValue(old, { ...next, updatedAt: old.updatedAt })) return data;
+  return { ...data, projects: data.projects.map(project => project === old ? { ...next, updatedAt: ctx.now } : project) };
+}
+
 function applyProposalChange(data: AppData9, item: ProposalChange9, ctx: Context): AppData9 {
   const index = buildIndex(data);
+  const sameName = (name: string, except?: string) =>
+    data.projects.some(project => project.id !== except && project.name.trim().toLowerCase() === name.toLowerCase());
   if (item.op === "create_project") {
     const name = item.value?.trim();
-    if (!name || data.projects.some(project => project.name.trim().toLowerCase() === name.toLowerCase())) throw new Error("项目名无效或已有同名项目");
+    if (!name || sameName(name)) throw new Error("项目名无效或已有同名项目");
     if (item.ids?.some(id => {
       const task = index.byId.get(id);
       return !task || !index.isAlive(task) || index.parents.has(id);
     })) throw new Error("找不到可移动的任务");
-    const project = newProject(name, "var(--p0)", ctx.now);
-    const next = upsertProject(data, { ...project, order: data.projects.length }, ctx);
+    const project = patchProject({ ...newProject(name, "var(--p0)", ctx.now), order: data.projects.length }, item.project);
+    const next = upsertProject(data, project, ctx);
     return (item.ids ?? []).reduce((current, id) => moveTask(current, id, { projectId: project.id }, ctx), next);
+  }
+  if (item.op === "rename_project" || item.op === "archive_project" || item.op === "update_project") {
+    const project = data.projects.find(p => p.id === item.id);
+    if (!project) throw new Error("找不到项目");
+    if (item.op === "archive_project") return archiveProject(data, project.id, true, ctx);
+    if (item.op === "update_project") return replaceProject(data, project.id, patchProject(project, item.project), ctx);
+    const name = item.value?.trim();
+    if (!name || sameName(name, project.id)) throw new Error("项目名无效或已有同名项目");
+    return replaceProject(data, project.id, { ...project, name }, ctx);
   }
   const task = item.id ? index.byId.get(item.id) : undefined;
   if (!task || !index.isAlive(task)) throw new Error("找不到任务");

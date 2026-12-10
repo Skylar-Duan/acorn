@@ -1,13 +1,13 @@
 import { isPlausibleYMD, todayYMD } from "../dates.ts";
 import { newId } from "../model.ts";
 import { buildIndex, cleared } from "./derive.ts";
-import type { AppData9, Proposal9, ProposalChange9, RepeatRule9, Task9 } from "./model9.ts";
+import type { AppData9, ProjectPatch9, Proposal9, ProposalChange9, RepeatRule9, Task9 } from "./model9.ts";
 import { addAfter, addEntry, createTask, moveTask, removeAfter, submitForReview, updateTask } from "./ops.ts";
 import type { Context, TaskPatch } from "./ops.ts";
 
 /** C 期接上 AI 读写时用的说明（对应 1.x 的 ai_access.rs INSTRUCTIONS）。
  *  收尾规则是用户 12-08 定的：读了、做了，就必须写回才算结束。 */
-export const INSTRUCTIONS_9 = "这是用户在「橡果」里的个人待办账本。读取随意；新建任务、改日期 / 优先级 / 项目 / 前后关系、加子任务、写评论和进度可以直接做，每次调用在橡果里算一步、用户可撤销。新建任务时，在这件任务的动态里记一条来由，说明为什么建、从哪来。完成、放弃、删除、改标题、新建项目必须用 acorn_propose_changes 交用户确认。**收尾规则**：只要你为某件任务读了内容、动手做了事，结束前必须写回——用 acorn_add_comment 记下做了什么、结果、还差什么；有验收人就用 acorn_submit_for_review 提交验收，没有就提议完成。没写回，这件事就不算处理完。日期一律 YYYY-MM-DD，钟点 HH:mm。";
+export const INSTRUCTIONS_9 = "这是用户在「橡果」里的个人待办账本。读取随意；新建任务、改日期 / 优先级 / 项目 / 前后关系、加子任务、写评论和进度可以直接做，每次调用在橡果里算一步、用户可撤销。新建任务时，在这件任务的动态里记一条来由，说明为什么建、从哪来。完成、放弃、删除、改标题，以及新建项目、项目改名 / 归档 / 改属性（编号、颜色、顺序、绑定文件夹、开放给哪些 AI），必须用 acorn_propose_changes 交用户确认。**收尾规则**：只要你为某件任务读了内容、动手做了事，结束前必须写回——用 acorn_add_comment 记下做了什么、结果、还差什么；有验收人就用 acorn_submit_for_review 提交验收，没有就提议完成。没写回，这件事就不算处理完。日期一律 YYYY-MM-DD，钟点 HH:mm。";
 
 type Args = Record<string, unknown>;
 export type { Proposal9 } from "./model9.ts";
@@ -156,7 +156,7 @@ export function runTool9(data: AppData9, tool: string, args: unknown, ctx: Conte
         if (Object.keys(a).length) invalid("概况不接受筛选参数");
         return { result: {
           today: todayYMD(new Date(ctx.now)),
-          projects: data.projects.map(({ id, name, code, workspace }) => ({ id, name, ...(code ? { code } : {}), ...(workspace ? { workspace } : {}) })),
+          projects: data.projects.map(({ id, name, code, color, order, archived, workspace }) => ({ id, name, ...(code ? { code } : {}), color, order, ...(archived ? { archived } : {}), ...(workspace ? { workspace } : {}) })),
           people: data.people.map(({ id, name, kind }) => ({ id, name, kind })),
           counts: data.tasks.reduce<Record<string, number>>((counts, task) => {
             const status = index.isAlive(task) ? index.state(task) : "deleted";
@@ -218,9 +218,14 @@ export function runTool9(data: AppData9, tool: string, args: unknown, ctx: Conte
       case "acorn_create_tasks": {
         let next = data;
         const ids = [];
+        // 同一批里后面的任务可以用前面任务的 ref 当母任务 / 前置任务，建前后链不用分几次调
+        const refs = new Map<string, string>();
+        const resolve = (value: string | null | undefined) => value ? refs.get(value) ?? value : value;
         for (const row of items(a.tasks, "tasks", 50)) {
-          const parentId = optionalString(row.parentId, "parentId");
-          const afterId = optionalString(row.afterId, "afterId");
+          const ref = optionalString(row.ref, "ref");
+          if (ref && refs.has(ref)) invalid("ref 在这一批里重复了");
+          const parentId = resolve(optionalString(row.parentId, "parentId"));
+          const afterId = resolve(optionalString(row.afterId, "afterId"));
           const projectId = project(row.project);
           if (parentId) find(next, parentId, true);
           else allowed(projectId ?? undefined);
@@ -231,8 +236,10 @@ export function runTool9(data: AppData9, tool: string, args: unknown, ctx: Conte
           const notes = optionalString(row.notes, "notes");
           next = notes ? addEntry(created, id, { kind: "comment", text: notes }, ctx) : created;
           ids.push(id);
+          if (ref) refs.set(ref, id);
         }
-        return outcome(next, ids);
+        const out = outcome(next, ids);
+        return refs.size ? { ...out, result: { ...out.result, refs: Object.fromEntries(refs) } } : out;
       }
       case "acorn_update_tasks": {
         let next = data;
@@ -290,6 +297,33 @@ export function runTool9(data: AppData9, tool: string, args: unknown, ctx: Conte
         return { result: { ...proposal, proposalId: id } };
       }
       case "acorn_propose_changes": {
+        const projectPatch = (value: unknown): ProjectPatch9 | undefined => {
+          if (value === undefined) return undefined;
+          const row = object(value);
+          const patch: ProjectPatch9 = {};
+          if ("code" in row) patch.code = optionalString(row.code, "code") ?? null;
+          if ("color" in row) patch.color = string(row.color, "color");
+          if ("order" in row) {
+            if (typeof row.order !== "number" || !Number.isFinite(row.order)) invalid("order 需要有效数字");
+            patch.order = row.order;
+          }
+          if ("workspace" in row) {
+            if (row.workspace === null) patch.workspace = null;
+            else {
+              const ws = object(row.workspace);
+              const next: NonNullable<ProjectPatch9["workspace"]> = {};
+              if ("folder" in ws) next.folder = optionalString(ws.folder, "folder") ?? null;
+              if ("ai" in ws) next.ai = ws.ai === null || ws.ai === "all" ? ws.ai : strings(ws.ai, "ai").map(id => person(id, "ai")!);
+              patch.workspace = next;
+            }
+          }
+          if (!Object.keys(patch).length) invalid("project 里没有可改的属性（code / color / order / workspace）");
+          return patch;
+        };
+        const projectRef = (value: unknown) => {
+          const id = project(value);
+          return id ? projects.get(id)! : invalid("需要指定项目");
+        };
         const changes = items(a.changes, "changes", 200).map((row): ProposalChange9 => {
           const op = row.op;
           const reason = optionalString(row.reason, "reason") ?? undefined;
@@ -298,7 +332,20 @@ export function runTool9(data: AppData9, tool: string, args: unknown, ctx: Conte
             if (data.projects.some(p => p.name.trim().toLowerCase() === value.toLowerCase())) invalid("已经有同名项目");
             const ids = row.ids === undefined ? [] : strings(row.ids, "ids");
             for (const id of ids) find(data, id, true);
-            return { op, value, ...(ids.length ? { ids } : {}), ...(reason ? { reason } : {}) };
+            const patch = projectPatch(row.project);
+            return { op, value, ...(ids.length ? { ids } : {}), ...(patch ? { project: patch } : {}), ...(reason ? { reason } : {}) };
+          }
+          if (op === "rename_project" || op === "archive_project" || op === "update_project") {
+            const target = projectRef(row.id ?? row.project_id ?? row.projectId);
+            const base: ProposalChange9 = { op, id: target.id, title: target.name, ...(reason ? { reason } : {}) };
+            if (op === "archive_project") {
+              if (target.archived) invalid("项目已经归档");
+              return base;
+            }
+            if (op === "update_project") return { ...base, project: projectPatch(row.project) ?? invalid("update_project 需要 project") };
+            const value = string(row.value, "新项目名").trim();
+            if (data.projects.some(p => p.id !== target.id && p.name.trim().toLowerCase() === value.toLowerCase())) invalid("已经有同名项目");
+            return { ...base, value };
           }
           if (op !== "complete" && op !== "drop" && op !== "delete" && op !== "retitle") invalid("不认识这个确认操作");
           const task = find(data, row.id, true);

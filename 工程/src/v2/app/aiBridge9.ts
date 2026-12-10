@@ -28,8 +28,17 @@ const fields = {
   requester: { type: ["array", "null"], items: { type: "string" }, description: "协办方（人员名或 id）" },
   sequential: { type: ["boolean", "null"], description: "子任务按顺序做" },
   reminder: s("提醒"),
+  section: s("子任务分组名（如「第3讲」）；同一母任务下同名的归一组；null 清除"),
+  planRank: { type: ["number", "null"], description: "手动排序：同一层里数字小的排前面；null 清除" },
   repeat,
 };
+const projectPatch = { type: "object", description: "项目属性，只写要改的；null 清除该项", properties: {
+  code: s("编号（如 03）"), color: s("颜色（项目色名或 #RRGGBB）"), order: { type: "number", description: "项目顺序，小的在前" },
+  workspace: { type: ["object", "null"], description: "工作区", properties: {
+    folder: s("绑定的文件夹（建议绝对路径；list_tasks 的 workspace 按这个文字筛）"),
+    ai: { type: ["array", "string", "null"], items: { type: "string" }, description: "开放给哪些 AI（人员名或 id）；\"all\" 全部；null = 不限" },
+  } },
+}, additionalProperties: false };
 
 export const TOOLS_9 = [
   { name: "acorn_overview", description: "账本概况：今天日期、项目、人员、各状态件数。动手前先看这个。", inputSchema: obj("无参数", {}) },
@@ -47,10 +56,13 @@ export const TOOLS_9 = [
   }) },
   { name: "acorn_get_task", description: "一件任务的详情：子任务、前置任务、最近 20 条动态。", inputSchema: obj("任务", { id: s("任务 id") }, ["id"]) },
   { name: "acorn_today", description: "今天的日程、过了截止日没做完的、习惯。", inputSchema: obj("无参数", {}) },
-  { name: "acorn_create_tasks", description: "新建任务（一次最多 50 件，整批先校验）。不写项目和日期就进随手记。", inputSchema: obj("新建", {
-    tasks: { type: "array", items: obj("一件", { title: s("标题"), project: s("项目"), parentId: s("母任务 id"), afterId: s("在这件之后（前置任务 id）"), notes: s("写进动态的来由"), ...fields }, ["title"]) },
+  { name: "acorn_create_tasks", description: "新建任务（一次最多 50 件，整批先校验）。不写项目和日期就进随手记。结果里有每件新任务的 id；给某件写了 ref 的，结果的 refs 会列出 ref → id。", inputSchema: obj("新建", {
+    tasks: { type: "array", items: obj("一件", {
+      title: s("标题"), project: s("项目"), ref: s("本批内的临时代号；后面的任务可以把它填进 parentId / afterId，用来一次建好母子或前后链"),
+      parentId: s("母任务 id（或本批前面的 ref）"), afterId: s("在这件之后（前置任务 id，或本批前面的 ref）"), notes: s("写进动态的来由"), ...fields,
+    }, ["title"]) },
   }, ["tasks"]) },
-  { name: "acorn_update_tasks", description: "改日期 / 优先级 / 负责人 / 项目 / 母任务 / 前置任务 / 重复，或追加一条动态。标题、完成、放弃、删除要用 acorn_propose_changes。", inputSchema: obj("修改", {
+  { name: "acorn_update_tasks", description: "改日期 / 优先级 / 负责人 / 项目 / 母任务 / 前置任务 / 重复 / 子任务分组 / 手动排序，或追加一条动态。标题、完成、放弃、删除要用 acorn_propose_changes。", inputSchema: obj("修改", {
     updates: { type: "array", items: obj("一件", {
       id: s("任务 id"), project: s("移到项目"), parent: s("移到母任务下；null 移出"),
       after: { type: ["array", "null"], items: { type: "string" }, description: "前置任务 id 列表（整组替换）" },
@@ -62,11 +74,13 @@ export const TOOLS_9 = [
     steps: { type: "array", items: obj("步骤", { text: s("步骤"), done: { type: "boolean" } }, ["text", "done"]) },
   }, ["taskId", "text"]) },
   { name: "acorn_submit_for_review", description: "把有验收人的任务提交验收。", inputSchema: obj("提交", { taskId: s("任务 id") }, ["taskId"]) },
-  { name: "acorn_propose_changes", description: "完成、放弃、删除、改标题、新建项目：生成一份提议，用户在橡果里批准后才生效。", inputSchema: obj("提议", {
+  { name: "acorn_propose_changes", description: "完成、放弃、删除、改标题；新建项目、项目改名、归档项目、改项目属性（编号 / 颜色 / 顺序 / 绑定文件夹 / 开放给哪些 AI）：生成一份提议，用户在橡果里批准后才生效。", inputSchema: obj("提议", {
     summary: s("一句话说明这批修改"),
     changes: { type: "array", items: obj("一条", {
-      op: s("complete / drop / delete / retitle / create_project"), id: s("任务 id（create_project 不用）"),
+      op: s("complete / drop / delete / retitle（任务）；create_project / rename_project / archive_project / update_project（项目）"),
+      id: s("任务 id；项目类操作填项目 id、编号或名字（create_project 不用）"),
       value: s("新标题或新项目名"), ids: { type: "array", items: { type: "string" }, description: "新建项目时一起移进去的任务" },
+      project: projectPatch,
       reason: s("理由"),
     }, ["op"]) },
   }, ["changes"]) },

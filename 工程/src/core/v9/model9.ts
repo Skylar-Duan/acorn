@@ -85,12 +85,23 @@ export interface Project {
   [unknown: string]: unknown;
 }
 
+/** AI 提议里对项目属性的修改；null = 清掉这一项 */
+export type ProjectPatch9 = {
+  code?: string | null;
+  color?: string;
+  order?: number;
+  workspace?: { folder?: string | null; ai?: string[] | "all" | null } | null;
+};
+
 export type ProposalChange9 = {
-  op: "complete" | "drop" | "delete" | "retitle" | "create_project";
+  op: "complete" | "drop" | "delete" | "retitle" | "create_project" | "rename_project" | "archive_project" | "update_project";
+  /** 任务 id；项目类操作（create_project 除外）是项目 id */
   id?: string;
+  /** 提议时的任务标题 / 项目名，留给确认界面显示 */
   title?: string;
   value?: string;
   ids?: string[];
+  project?: ProjectPatch9;
   reason?: string;
   decision?: "approved" | "rejected";
 };

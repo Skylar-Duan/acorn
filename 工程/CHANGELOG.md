@@ -7,6 +7,16 @@
 > 2026-09-18 起：三端各排各的号，改动先攒在下面「未发布」里、不给号；用户说发布时再定每一端的号，
 > 这一节改成带号的标题，同时往 `changelog.ts` 补产品向条目。验收单是 `../交付验收/橡果 v1 怎么验.html`。
 
+## 桌面 v2.0.1 · 安卓 v2.0.1 · 2026-12-10（AI 写入口补齐，应 98 急件）
+
+98 经 MCP 在桌面账本上逐个项目整理，发现五处写不了，用户让立刻补：
+- `acorn_propose_changes` 新增 `rename_project` / `archive_project` / `update_project`（`project: {code, color, order, workspace: {folder, ai}}`，null 清除；`ai` 写人员名或 id，或 "all"）；`create_project` 也可带 `project`。项目类全部走提议——`workspace.ai` 管哪个 AI 能写哪个项目，不能让 AI 自己给自己开权限。
+- `section`（子任务分组）、`planRank`（手动排序）执行层原本就收，补进工具说明，AI 才看得到。
+- `acorn_create_tasks` 每件可带 `ref`，同一批后面的 `parentId` / `afterId` 可以填前面的 ref；结果多一个 `refs`（ref → 新 id）。新任务 id 原本就在结果 `tasks` 里。
+- `acorn_overview` 的项目带出 `color` / `order` / `archived`。
+- AI 说明（TS 与 Rust 逐字一致）加上项目类操作要提议。确认文字见 `src/v2/proposalText.ts`。
+- 测试 +9（`tests/v9/aiTools9-projects.test.ts`），全量 3301。
+
 ## 桌面 v2.0.0 · 安卓 v2.0.0 · 2026-12-10（2.0 试用版，C5b · Claude 自做）
 
 用户 12-10：「用我已有的数据……做一点样式出来，让我去感受各个功能的区别，仅做测试。到时候还是以 98 导进来的为准」——云端已清空、不再等 7 天。
