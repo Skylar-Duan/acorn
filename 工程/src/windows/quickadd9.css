@@ -1,0 +1,5 @@
+html, body, #root { height: 100%; background: transparent; }
+.qa9 { height: 100%; display: flex; flex-direction: column; justify-content: center; padding: 14px 18px; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 16px 40px var(--shadow); }
+.qa9-input { width: 100%; border: 0; outline: 0; background: transparent; color: var(--ink); font: 18px/1.4 var(--font); }
+.qa9-input::placeholder { color: var(--mute); }
+.qa9-note { margin: 6px 0 0; color: var(--red); font-size: 13px; }

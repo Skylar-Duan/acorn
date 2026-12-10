@@ -7,6 +7,16 @@
 > 2026-09-18 起：三端各排各的号，改动先攒在下面「未发布」里、不给号；用户说发布时再定每一端的号，
 > 这一节改成带号的标题，同时往 `changelog.ts` 补产品向条目。验收单是 `../交付验收/橡果 v1 怎么验.html`。
 
+## 未发布（2.0，C5b · Claude 自做，12-09～12-10）
+
+用户 12-09：「要么继续推进，不要交给我」「换进去之前……不要给我汇报，继续推进」；12-10：现有清单不做额外保险，按最终数据结构导进去，内容整理归 98。
+
+- **三端入口换新界面**：`index.html` → `src/v2/app/entry9.tsx`（桌面电脑界面、安卓手机界面，按构建目标定）；`quickadd.html` → `windows/quickadd9.tsx`；网页版仍走开发中门（`vite.config.ts` 换入口的匹配串跟着改）。1.x 入口 `src/main.tsx` 与旧模块 C5c 再删。
+- `v2/app/boot9.ts` 启动读账本：v8 → pre-v9 快照 → migrate8to9（numbered）→ 对账 → 写回；`storage9.ts` 防抖落盘；`main9.tsx` 正式挂载（含回收站 30 天自动清）。
+- 云同步 `cloud9.ts` + `sync9.ts`；账号 `account9.ts`；本机 AI `aiBridge9.ts`（Rust INSTRUCTIONS 换 v9）；电脑 AI 提议批准对话框；设置七组 / 登录 / 回收站 / 反馈 / 更新（`Panels9.tsx`、`update9.ts`）；6 套主题 + 深色（`theme9.ts`）；随手记浮窗与托盘退出（`desktop9.ts`）。
+- Rust 备份前缀加 `pre-v9`；`persist.saveData9`、`LoadResult.unreadable`；`cloud.cloudCall` 导出；store9 加 `replaceData`、`change(op, text)`。
+- 测试 +44（boot9 11、storage9 5、cloud9 8、sync9 6、ai-bridge9 8、account9 6），全量 3292。演练脚本 `scripts/rehearse9.ts`。
+
 ## 桌面 v1.17.5 · 安卓 v1.17.2 · 2026-12-09（2.0 前的 1.x 旧版保护，C5a）
 
 spec：`../_work/261209-C5-切换上线-执行spec.md` §1，回报 `../_work/261209-C5a-回报.md`。发出后至少隔 7 天再发 2.0.0。

@@ -144,7 +144,10 @@ export async function mount9(root = createRoot(document.getElementById("root")!)
   if (initial !== result.data || result.kind === "fresh") saver.save(initial);
   if (session) void sync.syncNow();
   // 本机 AI 读写只在电脑上（Rust 侧只在桌面编）
-  if (isDesktopShell) void initAiBridge9({ store, snapshot: () => persist.snapshotBackup("pre-ai") });
+  if (isDesktopShell) {
+    void initAiBridge9({ store, snapshot: () => persist.snapshotBackup("pre-ai") });
+    void import("./desktop9").then(m => m.initDesktop9(store, () => saver.flush()));
+  }
   window.setInterval(() => { if (session) void sync?.syncNow(); }, 5 * 60 * 1000);
   window.addEventListener("online", () => { if (session) void sync?.syncNow(); });
   // 查更新绝不挡启动；查不到不打扰

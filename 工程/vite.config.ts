@@ -68,7 +68,7 @@ function webDevelopmentGate(): Plugin {
     transformIndexHtml: {
       order: "pre",
       handler: (html) => html
-        .replace('src="/src/main.tsx"', 'src="/src/web-development.ts"')
+        .replace('src="/src/v2/app/entry9.tsx"', 'src="/src/web-development.ts"')
         .replace("</body>", '<noscript><p style="text-align:center;padding:2rem">正在开发中。我们目前专注桌面版本。</p></noscript></body>'),
     },
   };
