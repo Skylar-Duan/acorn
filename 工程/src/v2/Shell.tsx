@@ -17,6 +17,8 @@ import { ProjectPage } from "./project/ProjectPage";
 import { activeProjects, capture, plan, todayLists } from "./select";
 import { projectRoots, unfinished } from "./selectProject";
 import { useV2 } from "./store9";
+import { useApp9 } from "./app/context9";
+import { AvatarMenu } from "./app/Panels9";
 import { AddTask } from "./ui/AddTask";
 import { NextUp } from "./ui/NextUp";
 import { DatePicker } from "./ui/Picker";
@@ -51,6 +53,8 @@ export function Shell() {
   const selection = useV2(s => s.selection);
   const selectTasks = useV2(s => s.selectTasks);
   const [search, setSearch] = useState(false);
+  const app = useApp9();
+  const [avatarMenu, setAvatarMenu] = useState(false);
   const [batchMenu, setBatchMenu] = useState<{ x: number; y: number }>();
   const dismissed = useV2(s => s.prefs.dismissed);
   const [, tick] = useState(0);
@@ -214,7 +218,9 @@ export function Shell() {
             <span className="v2-nav-count">{projectCounts.get(p.id)}</span>
           </button>)}
         </nav>
-        <div className="v2-foot"><span className="v2-av">{Array.from(me)[0]}</span>{me}</div>
+        <button type="button" className="v2-foot" aria-haspopup="menu" aria-expanded={avatarMenu}
+          onClick={() => app ? setAvatarMenu(!avatarMenu) : notify("开发中")}><span className="v2-av">{Array.from(me)[0]}</span>{me}</button>
+        {avatarMenu && <AvatarMenu onClose={() => setAvatarMenu(false)} />}
       </aside>
       <main className="v2-main" ref={main}>
         {page === "today" && <Today {...{ index, today, lists, needs, count }} clock={pad2(now.getHours()) + ":" + pad2(now.getMinutes())} />}

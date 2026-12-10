@@ -4,6 +4,7 @@ import { buildIndex } from "../../core/v9/derive";
 import { newProject } from "../../core/v9/model9";
 import { upsertProject } from "../../core/v9/ops";
 import { activeProjects } from "../select";
+import { useApp9, useSession9, type Panel9 } from "../app/context9";
 import { useV2 } from "../store9";
 import { AddTaskSheet } from "./AddTaskSheet";
 import { NextUpCard } from "./cards/NextUpCard";
@@ -105,10 +106,7 @@ function OverlayPanel({ overlay, close }: { overlay: Overlay; close(): void }) {
   const [color, setColor] = useState("var(--p0)");
   if (overlay.kind === "schedule") return <ScheduleSheet task={overlay.task} save={overlay.save} close={close} />;
   if (overlay.kind === "add") return <AddTaskSheet initial={overlay.initial} close={close} />;
-  if (overlay.kind === "account") return <Sheet label="设置" close={close}>
-    <ChoiceList options={["设置", "回收站", "AI 读写"].map(title => ({ id: title, title }))}
-      select={() => { close(); notify("开发中"); }} />
-  </Sheet>;
+  if (overlay.kind === "account") return <AccountSheet close={close} />;
   if (overlay.kind === "project") return <Sheet title="添加项目" close={close} footer={
     <button className="m-primary" disabled={!name.trim() || data.projects.some(item => item.name.toLowerCase() === name.trim().toLowerCase())}
       onClick={() => {
@@ -136,5 +134,22 @@ function OverlayPanel({ overlay, close }: { overlay: Overlay; close(): void }) {
   return <Sheet title={task.title} close={close}>
     <ChoiceList options={actions.map(item => ({ id: item.title, title: item.title }))}
       select={id => actions.find(item => item.title === id)?.run()} />
+  </Sheet>;
+}
+
+/** 右上头像 → 设置 · 回收站 · 反馈 · 退出登录（未登录时是「登录」），与电脑头像菜单相同 */
+function AccountSheet({ close }: { close(): void }) {
+  const app = useApp9();
+  const session = useSession9(app);
+  const notify = useV2(s => s.notify);
+  const items = [{ id: "settings", title: "设置" }, { id: "trash", title: "回收站" }, { id: "feedback", title: "反馈" },
+    session ? { id: "signout", title: "退出登录" } : { id: "login", title: "登录" }];
+  return <Sheet label="设置" close={close}>
+    <ChoiceList options={items} select={id => {
+      close();
+      if (!app) { notify("开发中"); return; }
+      if (id === "signout") void app.account.signOut();
+      else app.open(id as Panel9);
+    }} />
   </Sheet>;
 }
