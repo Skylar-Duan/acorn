@@ -53,7 +53,9 @@ SHA="$(sha256sum "$APK" | cut -d' ' -f1)"
 NOTES=""
 [ -n "$NOTES_FILE" ] && [ -f "$NOTES_FILE" ] && NOTES="$(cat "$NOTES_FILE")"
 # 这个包认的数据模型版本，直接从代码里抠——客户端拿它判断「这次是不是非升不可」
-SCHEMA="$(sed -n 's/^export const DATA_VERSION = \([0-9][0-9]*\);.*/\1/p' "$(dirname "$0")/../../src/core/model.ts" | head -1)"
+# 2.0 起账本是 v9（core/v9/model9.ts 的 DATA_VERSION_9）；有它就报它，没有才退回 1.x 的 DATA_VERSION
+SCHEMA="$(sed -n 's/^export const DATA_VERSION_9 = \([0-9][0-9]*\);.*/\1/p' "$(dirname "$0")/../../src/core/v9/model9.ts" 2>/dev/null | head -1)"
+[ -n "$SCHEMA" ] || SCHEMA="$(sed -n 's/^export const DATA_VERSION = \([0-9][0-9]*\);.*/\1/p' "$(dirname "$0")/../../src/core/model.ts" | head -1)"
 [ -n "$SCHEMA" ] || { echo "从 model.ts 里读不出 DATA_VERSION"; exit 1; }
 
 echo "=== 要发的包"
