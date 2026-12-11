@@ -9,7 +9,7 @@ export type Context = { now: string; by: string };
 type Location = { parentId?: string | null; projectId?: string | null; beforeId?: string };
 export const editableFields = [
   "title", "scheduledOn", "scheduledTime", "duration", "due", "reminder", "priority", "repeat",
-  "requester", "owner", "reviewer", "section", "sequential", "images", "planRank", "coProjects",
+  "requester", "owner", "reviewer", "section", "tags", "sequential", "images", "planRank", "coProjects",
 ] as const;
 export type TaskPatch = { [K in typeof editableFields[number]]?: Task9[K] | null };
 type NewTask = TaskPatch & Location & { title: string; afterId?: string; kind?: Task9["kind"] };
@@ -230,11 +230,13 @@ function applyProposalChange(data: AppData9, item: ProposalChange9, ctx: Context
     if (!name || sameName(name)) throw new Error("项目名无效或已有同名项目");
     if (item.ids?.some(id => {
       const task = index.byId.get(id);
-      return !task || !index.isAlive(task) || index.parents.has(id);
+      return !task || !index.isAlive(task);
     })) throw new Error("找不到可移动的任务");
     const project = patchProject({ ...newProject(name, "var(--p0)", ctx.now), order: data.projects.length }, item.project);
     const next = upsertProject(data, project, ctx);
-    return (item.ids ?? []).reduce((current, id) => moveTask(current, id, { projectId: project.id }, ctx), next);
+    // 子任务也可以直接带进新项目：自动从母任务下移出来（98 12-11）
+    return (item.ids ?? []).reduce((current, id) =>
+      moveTask(current, id, index.parents.has(id) ? { parentId: null, projectId: project.id } : { projectId: project.id }, ctx), next);
   }
   if (item.op === "rename_project" || item.op === "archive_project" || item.op === "update_project") {
     const project = data.projects.find(p => p.id === item.id);

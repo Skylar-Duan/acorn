@@ -1,4 +1,5 @@
-import { useState, type ReactNode } from "react";
+import { useMemo, useState, type FormEvent, type ReactNode } from "react";
+import { upsertPerson } from "../../core/v9/ops";
 import { weeklyProgress } from "../../core/v9/repeat9";
 import { fromYMD } from "../../core/dates";
 import type { RepeatRule9 } from "../../core/v9/model9";
@@ -19,6 +20,7 @@ const EMPTY = "无";
 export function Props({ task, index, today }: { task: Task9; index: TaskIndex; today: string }) {
   const data = useV2(s => s.data);
   const update = useV2(s => s.updateTask);
+  const change = useV2(s => s.change);
   const notify = useV2(s => s.notify);
   const [shown, setShown] = useState<string>();
   const project = data.projects.find(p => p.id === index.effectiveProject(task));
@@ -28,6 +30,7 @@ export function Props({ task, index, today }: { task: Task9; index: TaskIndex; t
   const name = (id: string) => data.people.find(person => person.id === id)?.name ?? id;
   const names = (ids: string[]) => ids.map(name).join("、");
   const dateText = (date?: string, time?: string) => date ? [dayLabel(date), time].filter(Boolean).join(" ") : undefined;
+  const allTags = useMemo(() => tagList(data.tasks), [data.tasks]);
   const toggle = (ids: string[], id: string) => ids.includes(id) ? ids.filter(value => value !== id) : [...ids, id];
 
   function field(label: string, value: ReactNode, picker: ReactNode, empty = EMPTY, locked = false) {
@@ -80,15 +83,64 @@ export function Props({ task, index, today }: { task: Task9; index: TaskIndex; t
       choices("协办方", activeProjects(data).filter(p => p.id !== project?.id).map(p =>
         <label key={p.id}><input type="checkbox" checked={co.includes(p.id)}
           onChange={() => update(task.id, { coProjects: toggle(co, p.id) })} /><ProjectDot project={p} />{p.name}</label>)), EMPTY, inherited)}
-    {field("提出人", names(task.requester ?? []), choices("提出人", data.people.map(person =>
-      <label key={person.id}><input type="checkbox" checked={task.requester?.includes(person.id) ?? false}
-        onChange={() => {
-          const requester = toggle(task.requester ?? [], person.id);
-          update(task.id, { requester: requester.length ? requester : null });
-        }} />{person.name}</label>)))}
+    {field("提出人", names(task.requester ?? []), choices("提出人", <>
+      {data.people.map(person =>
+        <label key={person.id}><input type="checkbox" checked={task.requester?.includes(person.id) ?? false}
+          onChange={() => {
+            const requester = toggle(task.requester ?? [], person.id);
+            update(task.id, { requester: requester.length ? requester : null });
+          }} />{person.name}</label>)}
+      <AddName label="新提出人" placeholder="输入名字，回车添加" onAdd={value => {
+        const known = data.people.find(p => p.name === value);
+        const id = known?.id ?? "person:" + value;
+        if (!known) change((d, ctx) => upsertPerson(d, {
+          id, name: value, kind: "person", order: Math.max(0, ...d.people.map(p => p.order)) + 1, updatedAt: ctx.now,
+        }, ctx));
+        if (!task.requester?.includes(id)) update(task.id, { requester: [...(task.requester ?? []), id] });
+      }} />
+    </>))}
+    {field("标签", task.tags?.join("、"), choices("标签", <TagChoices task={task} allTags={allTags}
+      save={tags => update(task.id, { tags: tags.length ? tags : null })} />))}
+    <div className="v2-attribute-read"><span>添加于</span><span>{createdText(task.createdAt)}</span></div>
     {field("重复", task.repeat && (weeklyProgress(task, today)?.text ?? repeatText(task.repeat)), <RepeatPicker current={task.repeat} close={close}
       day={task.scheduledOn ?? today} save={repeat => { update(task.id, { repeat }); close(); }} />)}
   </div>;
+}
+
+/** 账本里用过的标签，用得多的在前 */
+export function tagList(tasks: Task9[]) {
+  const count = new Map<string, number>();
+  for (const task of tasks) if (!task.deletedAt) for (const tag of task.tags ?? []) count.set(tag, (count.get(tag) ?? 0) + 1);
+  return [...count].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], "zh")).map(([tag]) => tag);
+}
+
+function createdText(at: string) {
+  const d = new Date(at);
+  if (Number.isNaN(d.getTime())) return "—";
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
+function AddName({ label, placeholder, onAdd }: { label: string; placeholder: string; onAdd(value: string): void }) {
+  const [text, setText] = useState("");
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    const value = text.trim().replace(/^#/, "");
+    if (!value) return;
+    onAdd(value);
+    setText("");
+  };
+  return <form className="v2-add-name" onSubmit={submit}>
+    <input aria-label={label} placeholder={placeholder} value={text} onChange={e => setText(e.target.value)} />
+  </form>;
+}
+
+function TagChoices({ task, allTags, save }: { task: Task9; allTags: string[]; save(tags: string[]): void }) {
+  const mine = task.tags ?? [];
+  return <>
+    {allTags.map(tag => <label key={tag}><input type="checkbox" checked={mine.includes(tag)}
+      onChange={() => save(mine.includes(tag) ? mine.filter(t => t !== tag) : [...mine, tag])} />{tag}</label>)}
+    <AddName label="新标签" placeholder="输入标签，回车添加" onAdd={tag => { if (!mine.includes(tag)) save([...mine, tag]); }} />
+  </>;
 }
 
 function repeatText(rule: RepeatRule9) {

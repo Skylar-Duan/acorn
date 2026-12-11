@@ -304,3 +304,6 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--acc); outli
 .v2-proposal-open { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; text-align: left; padding: 0; }
 button.v2-foot { width: 100%; text-align: left; padding: 6px 8px; border-radius: 8px; }
 button.v2-foot:hover { background: var(--hover); }
+.v2-add-name { padding: 4px 8px 2px; }
+.v2-add-name input { width: 100%; min-width: 140px; border: 1px solid var(--line); border-radius: 5px; padding: 3px 6px; font: inherit; font-size: 12.5px; background: var(--surface); color: inherit; }
+.v2-tag-filter { max-width: 140px; }

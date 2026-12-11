@@ -8,7 +8,7 @@ describe("v9 工厂", () => {
     expect(Object.keys(newTask9({ title: "写周报", createdAt: at })).sort()).toEqual(
       ["id", "title", "kind", "status", "order", "createdAt", "updatedAt"].sort());
     expect(Object.keys(newEntry("me", "comment", "正文", { at })).sort()).toEqual(["id", "at", "by", "kind", "text"].sort());
-    expect(Object.keys(newProject("工作", "clay", at)).sort()).toEqual(["id", "name", "color", "order", "updatedAt"].sort());
+    expect(Object.keys(newProject("工作", "clay", at)).sort()).toEqual(["id", "name", "color", "order", "createdAt", "updatedAt"].sort());
     expect(Object.keys(newPerson("同事", "person", at)).sort()).toEqual(["id", "name", "kind", "order", "updatedAt"].sort());
     expect(defaultData9(at, "Skylar").people.map(({ id, name, order }) => [id, name, order])).toEqual([
       ["me", "Skylar", 0], ["ai:claude", "Claude", 1], ["ai:codex", "Codex", 2],

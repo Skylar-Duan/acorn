@@ -19,6 +19,8 @@ export interface Task9 {
   coProjects?: string[];
   planRank?: number;
   section?: string;
+  /** 标签：普通标签，可挂多个，不当分类主轴（98 12-11） */
+  tags?: string[];
   scheduledOn?: string;
   scheduledTime?: string;
   duration?: number;
@@ -78,6 +80,8 @@ export interface Project {
   icon?: string;
   order: number;
   archived?: boolean;
+  /** 添加日期；2.0.2 之前建的项目没有 */
+  createdAt?: string;
   layout?: Record<string, { x: number; y: number }>;
   updatedAt: string;
   workspace?: { folder?: string; ai?: string[] | "all" };
@@ -179,7 +183,7 @@ export function newEntry(by: string, kind: EntryKind, text: string, extra: Parti
 }
 
 export function newProject(name: string, color: string, at = new Date().toISOString()): Project {
-  return { id: newId(), name, color, order: 0, updatedAt: at };
+  return { id: newId(), name, color, order: 0, createdAt: at, updatedAt: at };
 }
 
 export function newPerson(name: string, kind: Person["kind"], at = new Date().toISOString()): Person {

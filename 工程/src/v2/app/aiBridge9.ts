@@ -25,7 +25,8 @@ const fields = {
   priority: { type: ["integer", "null"], enum: [0, 1, 2, 3, null], description: "0 无 · 1 低 · 2 中 · 3 高" },
   owner: s("负责人（人员名或 id）"),
   reviewer: s("验收人（人员名或 id）"),
-  requester: { type: ["array", "null"], items: { type: "string" }, description: "协办方（人员名或 id）" },
+  requester: { type: ["array", "null"], items: { type: "string" }, description: "提出人（人员名或 id，也可以是工程如 98、11）；没有的名字会自动新建；整组替换，null 清除" },
+  tags: { type: ["array", "null"], items: { type: "string" }, description: "标签（可多个，如 法律、金融、产品）；整组替换，null 清除" },
   sequential: { type: ["boolean", "null"], description: "子任务按顺序做" },
   reminder: s("提醒"),
   section: s("子任务分组名（如「第3讲」）；同一母任务下同名的归一组；null 清除"),
@@ -41,7 +42,7 @@ const projectPatch = { type: "object", description: "项目属性，只写要改
 }, additionalProperties: false };
 
 export const TOOLS_9 = [
-  { name: "acorn_overview", description: "账本概况：今天日期、项目、人员、各状态件数。动手前先看这个。", inputSchema: obj("无参数", {}) },
+  { name: "acorn_overview", description: "账本概况：今天日期、项目、人员、已用标签、各状态件数。动手前先看这个。", inputSchema: obj("无参数", {}) },
   { name: "acorn_list_tasks", description: "按条件列任务（精简信息）。默认只列没做完的。", inputSchema: obj("筛选条件，全部可选", {
     status: s("待办（默认）/ todo / doing / review / waiting / 已完成 / 已放弃 / 回收站 / 全部"),
     project: s("项目名、编号或 id；「随手记」= 没有项目的"),
@@ -51,10 +52,11 @@ export const TOOLS_9 = [
     hasDue: { type: "boolean" }, overdue: { type: "boolean", description: "只要已过截止日的" },
     dueFrom: s("截止日 ≥ YYYY-MM-DD"), dueTo: s("截止日 ≤ YYYY-MM-DD"),
     text: s("在标题和动态里模糊搜"),
+    tag: s("只列挂了这个标签的"),
     workspace: { type: ["boolean", "string"], description: "true = 只看开放给你的项目；文字 = 只看绑定这个文件夹的项目" },
     limit: { type: "integer", description: "默认 30，最多 500" }, offset: { type: "integer" },
   }) },
-  { name: "acorn_get_task", description: "一件任务的详情：子任务、前置任务、最近 20 条动态。", inputSchema: obj("任务", { id: s("任务 id") }, ["id"]) },
+  { name: "acorn_get_task", description: "一件任务的详情：添加日期、提出人、子任务、前置任务、最近 20 条动态。", inputSchema: obj("任务", { id: s("任务 id") }, ["id"]) },
   { name: "acorn_today", description: "今天的日程、过了截止日没做完的、习惯。", inputSchema: obj("无参数", {}) },
   { name: "acorn_create_tasks", description: "新建任务（一次最多 50 件，整批先校验）。不写项目和日期就进随手记。结果里有每件新任务的 id；给某件写了 ref 的，结果的 refs 会列出 ref → id。", inputSchema: obj("新建", {
     tasks: { type: "array", items: obj("一件", {
@@ -62,7 +64,7 @@ export const TOOLS_9 = [
       parentId: s("母任务 id（或本批前面的 ref）"), afterId: s("在这件之后（前置任务 id，或本批前面的 ref）"), notes: s("写进动态的来由"), ...fields,
     }, ["title"]) },
   }, ["tasks"]) },
-  { name: "acorn_update_tasks", description: "改日期 / 优先级 / 负责人 / 项目 / 母任务 / 前置任务 / 重复 / 子任务分组 / 手动排序，或追加一条动态。标题、完成、放弃、删除要用 acorn_propose_changes。", inputSchema: obj("修改", {
+  { name: "acorn_update_tasks", description: "改日期 / 优先级 / 负责人 / 提出人 / 标签 / 项目 / 母任务 / 前置任务 / 重复 / 子任务分组 / 手动排序，或追加一条动态。一次最多 500 件。标题、完成、放弃、删除要用 acorn_propose_changes。", inputSchema: obj("修改", {
     updates: { type: "array", items: obj("一件", {
       id: s("任务 id"), project: s("移到项目"), parent: s("移到母任务下；null 移出"),
       after: { type: ["array", "null"], items: { type: "string" }, description: "前置任务 id 列表（整组替换）" },
@@ -79,7 +81,7 @@ export const TOOLS_9 = [
     changes: { type: "array", items: obj("一条", {
       op: s("complete / drop / delete / retitle（任务）；create_project / rename_project / archive_project / update_project（项目）"),
       id: s("任务 id；项目类操作填项目 id、编号或名字（create_project 不用）"),
-      value: s("新标题或新项目名"), ids: { type: "array", items: { type: "string" }, description: "新建项目时一起移进去的任务" },
+      value: s("新标题或新项目名"), ids: { type: "array", items: { type: "string" }, description: "新建项目时一起移进去的任务（子任务会自动从母任务下移出）" },
       project: projectPatch,
       reason: s("理由"),
     }, ["op"]) },

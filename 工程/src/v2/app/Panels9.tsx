@@ -1,6 +1,7 @@
 // 2.0 的设置 / 登录 / 回收站 / 反馈 / 更新（C5 spec §2.6）。
 // 电脑：头像菜单 → 弹层（设置带左侧分组）；手机：右上头像 → 整页列表。两端内容同一套。
 // 设置项只有名字 + 控件，不写说明小字。
+import { exportCsv9 } from "../../core/v9/exportCsv9";
 import { useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
 import { useStore } from "zustand";
 import * as cloud from "../../core/cloud";
@@ -177,6 +178,19 @@ function DataSection() {
       notify("已导出");
     } catch { notify("导出失败"); }
   };
+  const exportTable = async () => {
+    const name = `橡果任务表-${new Date().toISOString().slice(0, 10)}.csv`;
+    const csv = exportCsv9(data);
+    try {
+      if (persist.inTauri) {
+        const { save } = await import("@tauri-apps/plugin-dialog");
+        const path = await save({ defaultPath: name, filters: [{ name: "CSV（Excel 可打开）", extensions: ["csv"] }] });
+        if (!path) return;
+        await persist.writeTextFile(path, csv);
+      } else persist.downloadTextFile(name, csv);
+      notify(`已导出 ${data.tasks.length} 条`);
+    } catch { notify("导出失败"); }
+  };
   const importFile = async () => {
     const text = await persist.pickTextFile();
     if (!text) return;
@@ -202,6 +216,7 @@ function DataSection() {
     {isDesktopShell && <Item label="数据文件夹"><span className="p9-path" title={dir}>{dir}</span><Btn onClick={() => void pickDir()}>更换</Btn></Item>}
     <Item label="导入"><Btn onClick={() => void importFile()}>导入</Btn></Item>
     <Item label="导出"><Btn onClick={() => void exportFile()}>导出</Btn></Item>
+    <Item label="导出表格"><Btn onClick={() => void exportTable()}>导出</Btn></Item>
     <Item label="存储">图片 {images.count} 张 · {images.mb} MB</Item>
     {node}
   </>;

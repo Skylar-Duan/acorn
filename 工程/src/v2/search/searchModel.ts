@@ -57,18 +57,23 @@ export function searchTasks(data: AppData9, terms: string[], index = buildIndex(
   for (const task of data.tasks) {
     if (!index.isAlive(task)) continue;
     const title = normalize(task.title);
-    if (terms.every(term => title.includes(term))) {
+    // 「#法律」只按标签筛；不带 # 的词，标签里有也算命中
+    const tags = (task.tags ?? []).map(normalize);
+    const tagTerms = terms.filter(term => term.startsWith("#") && term.length > 1);
+    if (!tagTerms.every(term => tags.includes(term.slice(1)))) continue;
+    const words = terms.filter(term => !tagTerms.includes(term));
+    if (!words.length || words.every(term => title.includes(term) || tags.some(tag => tag.includes(term)))) {
       priority.set(task.id, (task.status === "done" || task.status === "dropped" ? 2 : 0) +
-        Number(!terms.some(term => title.startsWith(term))));
+        Number(!words.some(term => title.startsWith(term))));
       titles.push({ task });
       continue;
     }
     const entries = (task.timeline ?? []).filter(entry => entry.kind === "comment" ||
       (entry.kind === "progress" && entry.by.startsWith("ai:")))
       .map(entry => ({ entry, body: normalize(entry.text) }));
-    if (terms.every(term => title.includes(term) || entries.some(({ body }) => body.includes(term)))) {
+    if (words.every(term => title.includes(term) || entries.some(({ body }) => body.includes(term)))) {
       for (const { entry, body } of entries) {
-        if (terms.some(term => !title.includes(term) && body.includes(term))) comments.push({ task, entry });
+        if (words.some(term => !title.includes(term) && body.includes(term))) comments.push({ task, entry });
       }
     }
   }

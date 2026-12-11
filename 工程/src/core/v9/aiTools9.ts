@@ -83,6 +83,22 @@ export function runTool9(data: AppData9, tool: string, args: unknown, ctx: Conte
       if (!ref) return ref;
       return data.people.find(p => p.id === ref || p.name === ref)?.id ?? invalid("找不到人员");
     };
+    // 提出人可以是人，也可以是工程（98、11……）：没见过的名字当场建成人员，写入时一起进账本
+    const pendingPeople = new Map<string, string>();
+    const requesterId = (value: string) => {
+      const ref = value.trim();
+      const known = data.people.find(p => p.id === ref || p.name === ref);
+      if (known) return known.id;
+      const id = "person:" + ref;
+      pendingPeople.set(id, ref);
+      return id;
+    };
+    const withPeople = (next: AppData9): AppData9 => {
+      const missing = [...pendingPeople].filter(([id]) => !next.people.some(p => p.id === id));
+      if (!missing.length) return next;
+      const last = Math.max(0, ...next.people.map(p => p.order));
+      return { ...next, people: [...next.people, ...missing.map(([id, name], i) => ({ id, name, kind: "person" as const, order: last + 1 + i, updatedAt: ctx.now }))] };
+    };
     const find = (current: AppData9, id: unknown, write = false) => {
       const key = string(id, "id");
       const ix = current === data ? index : buildIndex(current);
@@ -102,10 +118,12 @@ export function runTool9(data: AppData9, tool: string, args: unknown, ctx: Conte
         ...(projectId ? { project: projects.get(projectId)?.name ?? projectId } : {}),
         ...(coProjects.length ? { coProjects } : {}),
         ...(scheduledOn ? { scheduledOn } : {}), ...(task.due ? { due: task.due } : {}),
+        ...(task.tags?.length ? { tags: task.tags } : {}),
         progress: ix.progress(task.id),
       };
     };
-    const outcome = (next: AppData9, ids: string[]): ToolResult => {
+    const outcome = (written: AppData9, ids: string[]): ToolResult => {
+      const next = written === data ? data : withPeople(written);
       const ix = buildIndex(next);
       return {
         ...(next === data ? {} : { data: next }),
@@ -132,7 +150,11 @@ export function runTool9(data: AppData9, tool: string, args: unknown, ctx: Conte
       }
       for (const key of ["owner", "reviewer"] as const) if (key in row) patch[key] = person(row[key], key);
       if ("requester" in row) {
-        patch.requester = row.requester === null ? null : strings(row.requester, "requester").map(id => person(id, "requester")!);
+        patch.requester = row.requester === null ? null : strings(row.requester, "requester").map(requesterId);
+      }
+      if ("tags" in row) {
+        const list = row.tags === null ? [] : [...new Set(strings(row.tags, "tags").map(tag => tag.trim().replace(/^#/, "")).filter(Boolean))];
+        patch.tags = list.length ? list : null;
       }
       for (const key of ["section", "reminder"] as const) if (key in row) patch[key] = optionalString(row[key], key);
       if ("duration" in row) patch.duration = row.duration === null ? null : count(row.duration, 0, 1, Number.MAX_SAFE_INTEGER);
@@ -156,8 +178,12 @@ export function runTool9(data: AppData9, tool: string, args: unknown, ctx: Conte
         if (Object.keys(a).length) invalid("概况不接受筛选参数");
         return { result: {
           today: todayYMD(new Date(ctx.now)),
-          projects: data.projects.map(({ id, name, code, color, order, archived, workspace }) => ({ id, name, ...(code ? { code } : {}), color, order, ...(archived ? { archived } : {}), ...(workspace ? { workspace } : {}) })),
+          projects: data.projects.map(({ id, name, code, color, order, archived, createdAt, workspace }) => ({ id, name, ...(code ? { code } : {}), color, order, ...(archived ? { archived } : {}), ...(createdAt ? { createdAt } : {}), ...(workspace ? { workspace } : {}) })),
           people: data.people.map(({ id, name, kind }) => ({ id, name, kind })),
+          tags: Object.entries(data.tasks.reduce<Record<string, number>>((all, task) => {
+            if (index.isAlive(task)) for (const tag of task.tags ?? []) all[tag] = (all[tag] ?? 0) + 1;
+            return all;
+          }, {})).map(([name, count]) => ({ name, count })),
           counts: data.tasks.reduce<Record<string, number>>((counts, task) => {
             const status = index.isAlive(task) ? index.state(task) : "deleted";
             counts[status] = (counts[status] ?? 0) + 1;
@@ -180,6 +206,7 @@ export function runTool9(data: AppData9, tool: string, args: unknown, ctx: Conte
         const from = date(a.dueFrom, "dueFrom");
         const to = date(a.dueTo, "dueTo");
         const needle = optionalString(a.text, "text")?.toLowerCase();
+        const tag = optionalString(a.tag, "tag")?.replace(/^#/, "");
         const today = todayYMD(new Date(ctx.now));
         const rows = visible(a.workspace).filter(t => {
           const state = index.isAlive(t) ? index.state(t) : "deleted";
@@ -192,6 +219,7 @@ export function runTool9(data: AppData9, tool: string, args: unknown, ctx: Conte
             && (a.kind === undefined || t.kind === a.kind)
             && (a.hasDue === undefined || !!t.due === a.hasDue)
             && (!from || !!t.due && t.due >= from) && (!to || !!t.due && t.due <= to)
+            && (!tag || !!t.tags?.includes(tag))
             && (a.overdue !== true || !cleared(t) && !!t.due && t.due < today)
             && (!needle || t.title.toLowerCase().includes(needle) || (t.timeline ?? []).some(e => e.text.toLowerCase().includes(needle)));
         });
@@ -200,7 +228,9 @@ export function runTool9(data: AppData9, tool: string, args: unknown, ctx: Conte
       case "acorn_get_task": {
         const task = find(data, a.id);
         return { result: {
-          ...brief(task), owner: index.effectiveOwner(task), ...(task.reviewer ? { reviewer: task.reviewer } : {}),
+          ...brief(task), createdAt: task.createdAt, owner: index.effectiveOwner(task), ...(task.reviewer ? { reviewer: task.reviewer } : {}),
+          ...(task.requester?.length ? { requester: task.requester.map(id => data.people.find(p => p.id === id)?.name ?? id) } : {}),
+          ...(task.section ? { section: task.section } : {}),
           children: index.children(task.id).map(t => brief(t)), blockers: index.blockers(task).map(t => brief(t)),
           timeline: [...(task.timeline ?? [])].sort((a, b) => a.at.localeCompare(b.at)).slice(-20).map(({ images: _, ...entry }) => entry),
         } };
@@ -244,7 +274,7 @@ export function runTool9(data: AppData9, tool: string, args: unknown, ctx: Conte
       case "acorn_update_tasks": {
         let next = data;
         const ids = [];
-        for (const row of items(a.updates, "updates", 200)) {
+        for (const row of items(a.updates, "updates", 500)) {
           const task = find(next, row.id, true);
           if (["title", "status", "done", "droppedAt", "deletedAt"].some(key => key in row)) invalid("这项改动需要先提交确认");
           if ("parent" in row || "parentId" in row || "project" in row) {
